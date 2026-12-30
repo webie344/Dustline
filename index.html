@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Dust Line</title>
+<meta name="claude:search" content="Dust Line is a third-person tactical shooter playable in the browser on phone or computer. Move, slide, vault and aim with a rifle or sniper against armed soldiers in a sunlit compound.">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#1b1a17">
+<link rel="stylesheet" href="style.css"></head><body><div id="ui">
+<div id="scope"></div><div id="hurt"></div><div id="x"></div><div id="hud"></div>
+<button data-k="fire" style="position:fixed;right:18px;bottom:105px;width:80px;height:80px">Fire</button>
+<button data-k="aim" style="position:fixed;right:110px;bottom:160px">Aim</button>
+<button data-k="jump" style="position:fixed;right:18px;bottom:200px">Jump</button>
+<button data-k="crouch" style="position:fixed;right:110px;bottom:85px">Slide</button>
+<button data-k="prone" style="position:fixed;right:188px;bottom:20px">Prone</button>
+<button data-k="reload" style="position:fixed;right:110px;bottom:12px">Load</button>
+<button data-k="swap" style="position:fixed;right:18px;bottom:22px">Swap</button>
+<div id="start"><section><h2>Loadout</h2><h3>Primary weapon</h3><button data-o="gun" data-v="0">Carbine</button><button data-o="gun" data-v="1">Viper SMG</button><h3>Start holding</h3><button data-o="start" data-v="0">Primary</button><button data-o="start" data-v="1">Longshot sniper</button><h3>Perk</h3><button data-o="perk" data-v="0">Armour</button><button data-o="perk" data-v="1">Speed</button><button data-o="perk" data-v="2">Quick reload</button></section><section><h3>Camouflage</h3><button data-o="camo" data-v="0">Woodland</button><button data-o="camo" data-v="1">Desert</button><button data-o="camo" data-v="2">Urban</button><div id="stats"></div><button id="deploy">Deploy</button></section></div><button id="menu">Menu</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="game.js"></script></body></html>
