@@ -64,16 +64,16 @@ g.computeVertexNormals();return mesh(g,m,p,0,.12,0)}
 const HIT=new T.MeshBasicMaterial({visible:false});
 // two-bone IK so each hand sits exactly on the rifle
 function arm(a,i,target){const S=a.sh.position,v=target.clone().sub(S),d=Math.min(.572,Math.max(.08,v.length()));v.normalize();
-const pole=V(i*.55,-1,-.15);pole.addScaledVector(v,-pole.dot(v)).normalize();const c=Math.max(-1,Math.min(1,(.29*.29+d*d-.285*.285)/(.58*d)));
+const pole=V(i*.85,-1,-.35);pole.addScaledVector(v,-pole.dot(v)).normalize();const c=Math.max(-1,Math.min(1,(.29*.29+d*d-.285*.285)/(.58*d)));
 const u=v.clone().multiplyScalar(c).addScaledVector(pole,Math.sqrt(1-c*c));a.sh.quaternion.setFromUnitVectors(V(0,-1,0),u);
 const f=S.clone().addScaledVector(v,d).sub(S.clone().addScaledVector(u,.29)).normalize().applyQuaternion(a.sh.quaternion.clone().invert());a.el.quaternion.setFromUnitVectors(V(0,-1,0),f)}
 const basis=(x,y,z)=>new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(V(...x),V(...y),V(...z)));
 const GRIP=basis([0,-1,0],[0,0,1],[-1,0,0]),UNDER=basis([0,0,-1],[-1,0,0],[0,1,0]);
 // magazine change keyframes: progress, then left hand position on the gun
-const KEYS=[[0,-.025,-.066,-.24],[.18,-.05,-.13,-.05],[.36,-.07,-.33,-.04],[.54,-.16,-.36,.14],[.7,-.05,-.27,-.04],[.8,-.05,-.12,-.05],[.9,-.055,.06,.12],[1,-.025,-.066,-.24]];
-function hold(s,st,pitch,kick,d,yaw=0,p=0){const g=s.gun,[x,y,z,b,q]=[[-.07,.27,.21,.5,-.5],[-.095,.465,.215,0,pitch],[-.07,.29,.21,1,.45]][st],tilt=p?Math.min(1,Math.sin(p*Math.PI)*2):0;
+const KEYS=[[0,-.025,-.066,-.17],[.18,-.05,-.13,-.05],[.36,-.07,-.33,-.04],[.54,-.16,-.36,.14],[.7,-.05,-.27,-.04],[.8,-.05,-.12,-.05],[.9,-.055,.06,.12],[1,-.025,-.066,-.17]];
+function hold(s,st,pitch,kick,d,yaw=0,p=0){const g=s.gun,[x,y,z,b,q]=[[-.05,.24,.28,.5,-.6],[-.075,.39,.28,0,pitch],[-.05,.27,.28,1,.45]][st],tilt=p?Math.min(1,Math.sin(p*Math.PI)*2):0;
 g.rotation.order='YXZ';g.position.set(damp(g.position.x,x,16,d),damp(g.position.y,y-tilt*.04,16,d),damp(g.position.z,z-kick,30,d));g.rotation.set(damp(g.rotation.x,q+kick+tilt*.25,16,d),damp(g.rotation.y,Math.PI+b+yaw,16,d),damp(g.rotation.z,tilt*.5,16,d));
-const at=v=>v.multiply(g.scale).applyQuaternion(g.quaternion).add(g.position);
+g.scale.x=g.scale.y=.92;s.arms[1].sh.position.z=.07;const at=v=>v.multiply(g.scale).applyQuaternion(g.quaternion).add(g.position);
 let n=1;while(n<KEYS.length-1&&KEYS[n][0]<p)n++;const A=KEYS[n-1],B=KEYS[n],t=Math.max(0,Math.min(1,(p-A[0])/(B[0]-A[0]))),e=t*t*(3-2*t),L=V(A[1],A[2],A[3]).lerp(V(B[1],B[2],B[3]),e);
 if(g.mag){const held=p>.18&&p<.8;g.mag.position.set(held?L.x+.05:0,held?L.y+.02:-.11,held?L.z:-.05)}
 [[V(.035,-.095,.105),GRIP],[L,UNDER]].forEach(([v,o],i)=>{const a=s.arms[i];arm(a,i?1:-1,at(v));a.hand.quaternion.copy(a.sh.quaternion).multiply(a.el.quaternion).invert().multiply(g.quaternion).multiply(o)})}
@@ -92,19 +92,19 @@ side([[-.082,-.474],[.06,-.47,.205,-.474],[.222,-.488,.19,-.501],[.11,-.502,.08,
 for(let i=0;i<5;i++){const y=-.335-i*.022,z=.062+i*.017;rbox(.066,.007,.012,lace,k,0,y,z).rotation.x=.65;for(const x of[-.036,.036])ball(.0045,gunM,k,x,y,z)}
 mesh(new T.TorusGeometry(.058,.011,8,24),sole,k,0,-.315,-.002).rotation.x=1.5708}
 function soldier(x,z,bare){const i0=soldiers.length%3,cloth=new T.MeshStandardMaterial({map:camo(CAMO[i0]),roughness:.95,skinning:true}),skin=M(['#b98262','#8a5a3c','#d6a583'][i0],.6),vest=M(['#4a4632','#6b5a3e','#2f342c'][i0],.9),dark=M('#1d1d1b',.6);
-const root=joint(sc,x,0,z),hips=joint(root,0,.98,0),spine=joint(hips,0,.05,0),head=joint(spine,0,.6,0);
+const root=joint(sc,x,0,z),hips=joint(root,0,.98,0),spine=joint(hips,0,.05,0),head=joint(spine,0,.56,0);head.scale.setScalar(1.06);
 const s={cloth,root,hips,spine,head,hp:100,flinch:{},dead:0,t:R(0,9),shot:R(1,3),home:V(x,0,z),legs:[],arms:[]};
-for(const i of[-1,1]){const hip=joint(hips,i*.1,-.04,0),knee=joint(hip,0,-.44,0),sh=joint(spine,i*.215,.46,0),el=joint(sh,0,-.29,0);s.legs.push({hip,knee});s.arms.push({sh,el})}
+for(const i of[-1,1]){const hip=joint(hips,i*.1,-.04,0),knee=joint(hip,0,-.44,0),sh=joint(spine,i*.215,.45,0),el=joint(sh,0,-.29,0);s.legs.push({hip,knee});s.arms.push({sh,el})}
 const bones=[hips,spine,head,...s.legs.flatMap(l=>[l.hip,l.knee]),...s.arms.flatMap(a=>[a.sh,a.el])];root.updateMatrixWorld(true);const skel=new T.Skeleton(bones),B=o=>bones.indexOf(o),H=B(hips),S=B(spine);
 const skinned=o=>{root.add(o);o.updateMatrixWorld(true);o.bind(skel)};
-skinned(loft([[1.62,.055,.055,0,S,S,0],[1.56,.1,.075,-.01,S,S,0],[1.5,.205,.105,-.01,S,S,0],[1.38,.195,.13,.005,S,S,0],[1.24,.16,.11,0,S,S,0],[1.12,.145,.1,0,H,S,.7],[1.02,.155,.11,0,H,S,.15],[.93,.17,.118,-.01,H,H,0],[.86,.11,.09,0,H,H,0],[.84,.01,.01,0,H,H,0]],0,cloth));
+skinned(loft([[1.62,.055,.055,0,S,S,0],[1.565,.13,.085,-.01,S,S,0],[1.505,.232,.11,-.01,S,S,0],[1.38,.212,.135,.005,S,S,0],[1.24,.16,.11,0,S,S,0],[1.12,.145,.1,0,H,S,.7],[1.02,.155,.11,0,H,S,.15],[.93,.17,.118,-.01,H,H,0],[.86,.11,.09,0,H,H,0],[.84,.01,.01,0,H,H,0]],0,cloth));
 s.legs.forEach((l,n)=>{const i=n?1:-1,U=B(l.hip),K=B(l.knee);skinned(loft([[1,.06,.08,0,H,U,.2],[.91,.098,.108,0,H,U,.7],[.76,.088,.096,.008,U,U,0],[.58,.064,.07,0,U,K,.1],[.5,.062,.068,.008,U,K,.5],[.43,.06,.064,0,U,K,.9],[.34,.069,.076,-.012,K,K,0],[.2,.058,.062,-.004,K,K,0],[.17,.066,.07,0,K,K,0],[.14,.048,.052,0,K,K,0]],i*.1,cloth));
-rbox(.11,.13,.05,dark,l.knee,0,0,.065);bootFor(l.knee);rbox(.05,.14,.11,vest,l.hip,i*.092,-.22,0)});
-s.arms.forEach((a,n)=>{const i=n?1:-1;rbox(.02,.075,.075,dark,a.sh,i*.077,-.09,0);const U=B(a.sh),E=B(a.el);skinned(loft([[1.56,.01,.01,0,S,U,.6],[1.535,.055,.06,0,S,U,.7],[1.47,.078,.08,0,U,U,0],[1.36,.062,.068,.004,U,U,0],[1.26,.048,.05,0,U,E,.1],[1.2,.049,.052,-.006,U,E,.5],[1.14,.054,.056,0,U,E,.9],[1.06,.044,.046,0,E,E,0],[.99,.034,.028,0,E,E,0],[.97,.038,.032,0,E,E,0]],i*.215,cloth));
+rbox(.11,.13,.05,dark,l.knee,0,0,.065);bootFor(l.knee);});
+s.arms.forEach((a,n)=>{const i=n?1:-1;const U=B(a.sh),E=B(a.el);skinned(loft([[1.555,.035,.04,0,S,U,.3],[1.52,.078,.082,0,S,U,.55],[1.46,.088,.09,0,U,U,0],[1.36,.062,.068,.004,U,U,0],[1.26,.048,.05,0,U,E,.1],[1.2,.049,.052,-.006,U,E,.5],[1.14,.054,.056,0,U,E,.9],[1.06,.044,.046,0,E,E,0],[.99,.034,.028,0,E,E,0],[.97,.038,.032,0,E,E,0]],i*.215,cloth));
 const first=a.el.children.length;rbox(.075,.095,.045,glove,a.el,0,-.285,0);for(let f=0;f<4;f++){const j=joint(a.el,(f-1.5)*.018,-.33,.004);mesh(limb(.01,.009,.035),glove,j).rotation.x=-.4;mesh(limb(.009,.007,.028),glove,j,0,-.033,.013).rotation.x=-1.2}mesh(limb(.012,.009,.045),glove,a.el,-i*.04,-.27,.02).rotation.set(-.5,0,-i*.6);const h=joint(a.el,0,-.285,0);for(const c of a.el.children.slice(first))if(c!==h){c.position.y+=.285;h.add(c)}a.hand=h});
-rbox(.09,.17,.07,dark,s.legs[0].hip,-.11,-.14,.02);rbox(.07,.11,.05,dark,spine,.15,.32,.15);mesh(new T.CylinderGeometry(.004,.004,.22,6),dark,spine,.17,.47,.15);for(const i of[-1,1]){rbox(.08,.1,.07,vest,hips,i*.15,-.01,.08);rbox(.09,.11,.07,vest,hips,i*.08,-.01,-.13)}
-{const ns=skin.clone();ns.skinning=true;const N=B(head);skinned(loft([[1.71,.048,.05,-.004,N,N,0],[1.66,.052,.056,-.004,N,S,.1],[1.62,.056,.06,-.006,N,S,.45],[1.58,.068,.066,-.01,S,N,.15],[1.54,.11,.072,-.016,S,S,0],[1.5,.13,.075,-.018,S,S,0]],0,ns,1));ball(.011,skin,head,0,.0,.045,1,1.4,.8);
-mesh(new T.TorusGeometry(.078,.02,10,36),cloth,spine,0,.525,-.008).rotation.x=1.5708}sculptFace(skin,head);
+
+{const ns=skin.clone();ns.skinning=true;const N=B(head);skinned(loft([[1.67,.052,.054,-.004,N,N,0],[1.63,.058,.062,-.004,N,S,.1],[1.6,.062,.066,-.006,N,S,.45],[1.57,.074,.07,-.01,S,N,.15],[1.54,.11,.072,-.016,S,S,0],[1.5,.13,.075,-.018,S,S,0]],0,ns,1));ball(.011,skin,head,0,.0,.045,1,1.4,.8);
+mesh(new T.TorusGeometry(.078,.02,10,36),vest,spine,0,.525,-.008).rotation.x=1.5708}sculptFace(skin,head);
 for(const i of[-1,1]){ball(.011,M('#e9e2d6',.3),head,i*.033,.136,.084,1.2,.75,.7);ball(.0055,M('#2a1b10',.2),head,i*.033,.136,.092);const br=M('#241a12',.9),lid=M(['#a87056','#7a4c31','#c49272'][i0],.6);strand(head,br,.0036,[[i*.012,.154,.101],[i*.033,.163,.102],[i*.055,.155,.090]]);strand(head,lid,.0034,[[i*.019,.137,.093],[i*.033,.145,.096],[i*.047,.137,.088]]);strand(head,lid,.0025,[[i*.02,.134,.092],[i*.033,.129,.094],[i*.046,.135,.087]]);ball(.0028,M('#050505',.1),head,i*.033,.136,.0973);ball(.0075,skin,head,i*.012,.098,.108);ball(.0028,dark,head,i*.008,.093,.111);ball(.024,skin,head,i*.098,.115,-.005,.45,1.2,.8);ball(.045,dark,head,i*.112,.12,-.008,.55,1.1,.9)}
 const lip=M('#8c4f46',.45);strand(head,lip,.0038,[[-.024,.063,.092],[-.008,.07,.103],[0,.067,.103],[.008,.07,.103],[.024,.063,.092]]);strand(head,lip,.0048,[[-.022,.061,.092],[0,.056,.102],[.022,.061,.092]]);
 if(!bare){const hm=M(['#57533b','#7a6a4a','#343a30'][i0],.75);mesh(new T.SphereGeometry(.13,32,16,0,6.29,0,1.5),hm,head,0,.168,-.012).scale.set(1,.98,1.12);
@@ -132,7 +132,7 @@ if(k<.1&&!crouch&&!P.slide&&!P.air&&!prone){h=i?-.24:.13;n=i?.24:.16}l.hip.rotat
 me.hips.position.y=damp(me.hips.position.y,P.slide?.4:crouch?.63:.955+Math.abs(Math.cos(step))*.07*k-P.dip,18,d);
 me.spine.rotation.set(P.slide?-.55:sprint?.42:crouch?.3:prone?-.25:.09-P.pitch*.7,sprint?Math.sin(step)*.18:prone?0:-.28,0);
 me.head.rotation.y=sprint||prone?0:.25;me.head.rotation.x=prone?-1.1:sprint?-.3:0;
-me.gun.scale.z=cur?1.3:1;hold(me,sprint?2:in_.aim||in_.fire||cool>-.7?1:0,P.pitch*(prone?1:.3),recoil*.4,d,sprint||prone?0:.28,rl);
+me.gun.scale.z=cur?1.15:.92;hold(me,sprint?2:played&&(in_.aim||in_.fire||(cool>-.7&&cool!=0))?1:0,P.pitch*(prone?1:.3),recoil*.4,d,sprint||prone?0:.28,rl);
 if(!sprint&&(in_.aim||in_.fire))me.head.rotation.z=.1;else me.head.rotation.z=0}
 // first-person rig, used only for the sniper scope
 const rig=joint(cam,0,0,0),W=[{n:'Carbine',mag:30,ammo:30,rate:.085,dmg:28,kick:.014,fov:52,rl:1.8,auto:1,ads:-.1},{n:'Longshot',mag:5,ammo:5,rate:1.1,dmg:105,kick:.07,fov:18,rl:2.7,ads:-.09}];
