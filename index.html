@@ -1,20 +1,29 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Dust Line</title>
-<meta name="claude:search" content="Dust Line is a third-person tactical shooter playable in the browser on phone or computer. Move, slide, vault and aim with a rifle or sniper against armed soldiers in a sunlit compound.">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#1b1a17">
-<link rel="stylesheet" href="style.css"></head><body><div id="ui">
-<div id="scope"></div><div id="hurt"></div><div id="x"></div><div id="hud"></div>
-<button data-k="fire" style="position:fixed;right:18px;bottom:105px;width:80px;height:80px">Fire</button>
-<button data-k="aim" style="position:fixed;right:110px;bottom:160px">Aim</button>
-<button data-k="jump" style="position:fixed;right:18px;bottom:200px">Jump</button>
-<button data-k="crouch" style="position:fixed;right:110px;bottom:85px">Slide</button>
-<button data-k="prone" style="position:fixed;right:188px;bottom:20px">Prone</button>
-<button data-k="reload" style="position:fixed;right:110px;bottom:12px">Load</button>
-<button data-k="use" style="position:fixed;right:188px;bottom:95px">Use</button>
-<button data-k="time" style="position:fixed;right:84px;top:10px;width:64px;height:32px;border-radius:4px">Day/Night</button>
-<button data-k="swap" style="position:fixed;right:18px;bottom:22px">Swap</button>
-<div id="start"><section><h2>Loadout</h2><h3>Primary weapon</h3><button data-o="gun" data-v="0">Carbine</button><button data-o="gun" data-v="1">Viper SMG</button><h3>Start holding</h3><button data-o="start" data-v="0">Primary</button><button data-o="start" data-v="1">Longshot sniper</button><h3>Perk</h3><button data-o="perk" data-v="0">Armour</button><button data-o="perk" data-v="1">Speed</button><button data-o="perk" data-v="2">Quick reload</button></section><section><h3>Suit</h3><button data-o="camo" data-v="0">Woodland</button><button data-o="camo" data-v="1">Crimson</button><button data-o="camo" data-v="2">Arctic</button><div id="stats"></div><button id="deploy">Deploy</button></section></div><button id="menu">Menu</button></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="models.js"></script>
-<script src="game.js"></script></body></html>
+<meta name="claude:search" content="A third-person stealth shooter set on a night-time container port. Move between floodlights, clear the guards, and use the yard crane and red drums. Playable with touch or keyboard and mouse.">
+<link rel="stylesheet" href="style.css">
+<style>:root{color-scheme:dark;padding:0}html,body{height:100%;margin:0;background:#0b111b;color:#e8edf4}</style>
+
+<canvas id="hud"></canvas>
+<div id="touch">
+<button data-k="fire" class="big">Fire</button><button data-k="aim">Aim</button><button data-k="jump">Vault</button>
+<button data-k="crouch">Slide</button><button data-k="prone">Prone</button><button data-k="reload">Load</button>
+<button data-k="use">Use</button><button data-k="swap">Swap</button></div>
+<button id="menu">Menu</button>
+<div id="start">
+<section><h1>Dust Line</h1><p class="sub">Berth 7 · night shift</p>
+<h3>Primary weapon</h3><div class="row"><button data-o="gun" data-v="0">Carbine</button><button data-o="gun" data-v="1">Viper SMG</button></div>
+<h3>Perk</h3><div class="row"><button data-o="perk" data-v="0">Armour</button><button data-o="perk" data-v="1">Speed</button><button data-o="perk" data-v="2">Quick reload</button></div>
+<h3>Suit</h3><div class="row"><button data-o="camo" data-v="0">Woodland</button><button data-o="camo" data-v="2">Crimson</button><button data-o="camo" data-v="3">Arctic</button></div>
+</section>
+<section class="right">
+<h3>Graphics</h3><div class="row"><button data-o="quality" data-v="0">Phone</button><button data-o="quality" data-v="1">High</button><button data-o="quality" data-v="2">Cinematic</button></div>
+<h3>Auto-fire on touch</h3><div class="row"><button data-o="auto" data-v="1">On</button><button data-o="auto" data-v="0">Off</button></div>
+<p class="brief">Clear 10 guards. Stay out of the floodlights, or shoot them out. The yard crane and red drums kill quietly or loudly.</p>
+<p id="load">Loading the port…</p><button id="deploy" disabled>Deploy</button></section></div>
+<div id="end" hidden><h2></h2><p></p><button>Play again</button></div>
+<script src="vendor/three.min.js"></script><script src="vendor/GLTFLoader.js"></script><script src="vendor/SkeletonUtils.js"></script>
+<script src="vendor/CopyShader.js"></script><script src="vendor/LuminosityHighPassShader.js"></script>
+<script src="vendor/EffectComposer.js"></script><script src="vendor/RenderPass.js"></script><script src="vendor/ShaderPass.js"></script><script src="vendor/UnrealBloomPass.js"></script>
+<script src="world.js"></script><script src="actors.js"></script><script src="game.js"></script>
+</body></html>
