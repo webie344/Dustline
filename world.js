@@ -3,7 +3,7 @@ const T = THREE, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), $ = s => d
 const R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, k, d) => a + (b - a) * (1 - Math.exp(-k * d));
 const TOUCH = matchMedia('(pointer:coarse)').matches;
-const opts = { gun: 0, perk: 0, camo: 0, quality: TOUCH ? 0 : 1, auto: 1 };
+const opts = { gun: 0, perk: 0, camo: 0, quality: TOUCH ? 0 : 1, auto: 1, fps: 0 };
 try { Object.assign(opts, JSON.parse(localStorage.dustV6)) } catch (_) {}
 
 const rn = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -121,14 +121,14 @@ async function loadPort(progress) {
       const mesh = new T.Mesh(geo, PORT.mats[e.m]);
       mesh.castShadow = meta.materials[e.m].cast && !e.m.startsWith('glow'); mesh.receiveShadow = !e.m.startsWith('glow');
       if (gname !== 'static') { g.add(mesh); continue }
-      // split the big static meshes into 32 m tiles so off-screen parts are skipped
+      // split the big static meshes into 48 m tiles so off-screen parts are skipped
       const tiles = {}, idx = geo.index.array;
-      for (let i = 0; i < idx.length; i += 3) { const k = Math.floor(p[idx[i] * 3] / 32) + ',' + Math.floor(p[idx[i] * 3 + 2] / 32); (tiles[k] = tiles[k] || []).push(idx[i], idx[i + 1], idx[i + 2]) }
+      for (let i = 0; i < idx.length; i += 3) { const k = Math.floor(p[idx[i] * 3] / 48) + ',' + Math.floor(p[idx[i] * 3 + 2] / 48); (tiles[k] = tiles[k] || []).push(idx[i], idx[i + 1], idx[i + 2]) }
       for (const list of Object.values(tiles)) {
         const tg = new T.BufferGeometry(); for (const a in geo.attributes) tg.setAttribute(a, geo.attributes[a]); tg.setIndex(new T.BufferAttribute(new Uint32Array(list), 1));
         const bb = new T.Box3(), v = V(); for (const i of list) bb.expandByPoint(v.fromArray(p, i * 3));
         tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new T.Sphere());
-        const m = new T.Mesh(tg, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; g.add(m);
+        const m = new T.Mesh(tg, mesh.material); m.matrixAutoUpdate = false; m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; g.add(m);
         if (e.m === 'ground') PORT.grounds.push(m);
       }
     }
@@ -211,7 +211,7 @@ const parts = [], free = [];
 function emit(pos, o) {
   let s = free.pop();
   if (!s) { if (parts.length > 260) return; s = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthWrite: false })); }
-  const m = s.material; m.map = o.smoke ? SMOKE : DOT; m.color.set(o.color); m.blending = o.add ? T.AdditiveBlending : T.NormalBlending; m.rotation = R(0, 6.3); m.needsUpdate = true;
+  const m = s.material; m.map = o.smoke ? SMOKE : DOT; m.color.set(o.color); m.blending = o.add ? T.AdditiveBlending : T.NormalBlending; m.rotation = R(0, 6.3);
   s.position.copy(pos); s.scale.setScalar(o.size); scene.add(s);
   parts.push({ s, v: o.v ? o.v.clone() : V(), t: 0, life: o.life, size: o.size, grow: o.grow || 0, g: o.g || 0, op: o.op === undefined ? 1 : o.op });
 }

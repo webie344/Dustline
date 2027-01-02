@@ -108,6 +108,16 @@ class Body {
         if (times[n] !== undefined) a.time = times[n];
       }
     }
+    _sphere.center.set(s.pos.x, s.pos.y + 1, s.pos.z); _sphere.radius = 2.5;
+    _view.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const dist2 = cam.position.distanceToSquared(_sphere.center), seen = _view.intersectsSphere(_sphere);
+    const near = dist2 < 900, drawn = near || seen, cast = dist2 < 676;
+    this.meshes.forEach(m => { m.visible = drawn; m.castShadow = cast });
+    // nobody can tell if someone unseen or far away is posed every third frame
+    this.tick = (this.tick || 0) + 1;
+    if (!s.dead && this.tick > 2 && (!seen && dist2 > 100 || dist2 > 1600) && this.tick % 3) {
+      this.root.position.copy(s.pos); this.root.rotation.set(0, this.face, 0); return;
+    }
     this.mixer.update(0);
     this.root.position.copy(s.pos); this.root.rotation.set(0, this.face, 0); this.root.updateMatrixWorld(true);
     if (!s.dead) {
@@ -120,11 +130,6 @@ class Body {
       this.root.updateMatrixWorld(true);
     }
     this.mag.visible = this.rifle.visible;
-    // skip drawing characters that are well outside the view
-    _sphere.center.set(s.pos.x, s.pos.y + 1, s.pos.z); _sphere.radius = 2.5;
-    _view.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    const near = cam.position.distanceToSquared(_sphere.center) < 900;
-    this.meshes.forEach(m => m.visible = near || _view.intersectsSphere(_sphere));
   }
   muzzle(sniper) { return this.bones.weapon.localToWorld(V(0, sniper ? .94 : .62, .052)) }
   point(name) { return this.bones[name].getWorldPosition(V()) }

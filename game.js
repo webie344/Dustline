@@ -31,21 +31,43 @@ const GRADE = { uniforms: { tDiffuse: { value: null }, t: { value: 0 }, hurt: { 
 function setQuality() {
   const q = opts.quality, pr = Math.min(devicePixelRatio, [1.25, 1.5, 2][q]);
   rn.setPixelRatio(pr); rn.setSize(innerWidth, innerHeight);
+  if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); bloom.dispose() }
+  RES.base = pr; RES.scale = 1;
   const opt = { minFilter: T.LinearFilter, magFilter: T.LinearFilter, format: T.RGBAFormat, type: T.HalfFloatType };
   const w = innerWidth * pr | 0, h = innerHeight * pr | 0;
   const rt = q && rn.capabilities.isWebGL2 ? new T.WebGLMultisampleRenderTarget(w, h, opt) : new T.WebGLRenderTarget(w, h, opt);
   composer = new T.EffectComposer(rn, rt); composer.setPixelRatio(1); composer.setSize(w, h);
   composer.addPass(new T.RenderPass(scene, cam));
   bloom = new T.UnrealBloomPass(new T.Vector2(w >> 1, h >> 1), .62, .5, .82); composer.addPass(bloom);
+  if (!q) { const full = bloom.setSize.bind(bloom); bloom.setSize = (x, y) => full(x >> 1, y >> 1); bloom.setSize(w, h) }
   grade = new T.ShaderPass(GRADE); composer.addPass(grade); grade.uniforms.aspect.value = innerWidth / innerHeight;
   const size = [1024, 2048, 4096][q];
   if (moon.shadow.mapSize.x !== size) { moon.shadow.mapSize.set(size, size); if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null } }
   mirror.on = q === 2; mirror.uni.mirrorOn.value = 0; mirror.rt.setSize(w >> 1, h >> 1);
   setPool([6, 9, 13][q]);
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
-  hud.width = innerWidth * Math.min(devicePixelRatio, 2); hud.height = innerHeight * Math.min(devicePixelRatio, 2);
+  const hr = Math.min(devicePixelRatio, q ? 2 : 1.5); hud.width = innerWidth * hr; hud.height = innerHeight * hr;
 }
 addEventListener('resize', setQuality);
+
+// ---------- adaptive resolution: only gives up sharpness when the device cannot keep up ----------
+const RES = { base: 1, scale: 1, ms: 0, n: 0, good: 0, hold: 0, fps: 0, tries: 0, before: 0, capped: false };
+function setScale(s) {
+  RES.scale = s; const pr = RES.base * s; rn.setPixelRatio(pr); rn.setSize(innerWidth, innerHeight);
+  const w = innerWidth * pr | 0, h = innerHeight * pr | 0; composer.setSize(w, h); mirror.rt.setSize(w >> 1, h >> 1);
+}
+function pace(ms) {
+  if (ms > 250 || document.hidden) return;               // tab switches and load hitches do not count
+  RES.ms += ms; RES.n++; if (RES.ms < 1500) return;
+  const avg = RES.ms / RES.n; RES.fps = Math.round(1000 / avg); RES.ms = RES.n = 0; RES.hold--;
+  if (S.mode !== 'play' && S.mode !== 'crane') return;
+  if (avg < 22) { RES.tries = 0; RES.capped = false }
+  else if (RES.tries >= 3 && avg > RES.before * .92) {      // fewer pixels did not help (battery saver, slow CPU): give the sharpness back
+    RES.tries = 0; RES.capped = true; RES.hold = 40; setScale(1); return }
+  if (avg > 22 && RES.scale > .62 && !(RES.capped && RES.hold > 0)) { if (!RES.tries++) RES.before = avg; setScale(Math.max(.62, RES.scale * (avg > 33 ? .82 : .9))); RES.good = 0; RES.hold = 12 }
+  else if (avg < 18 && RES.scale < 1) { if (++RES.good >= 3 && RES.hold <= 0) { setScale(Math.min(1, RES.scale + .08)); RES.good = 0 } }
+  else RES.good = 0;
+}
 
 // ---------- setup ----------
 function choose() {
@@ -71,6 +93,7 @@ async function boot() {
   buildNav();
   me = new Body(opts.camo); me.face = Math.PI;
   [[-2, -8], [5, -21], [-10, -27], [-4, -43], [12, -33], [19, -24], [6, -60], [-31, -24], [-30, -46], [22, -52]].forEach(([x, z], i) => { const c = freeNear(x, z); GUARDS.push(new Guard(c.x, c.z, i)) });
+  status('Warming up…'); rn.setRenderTarget(composer.readBuffer); rn.compile(scene, cam); rn.setRenderTarget(null);   // build shaders now, not mid-fight
   status('Ready'); $('#deploy').disabled = false;
 }
 function freeNear(x, z) { for (let r = 0; r < 8; r += .5) for (let a = 0; a < 6.3; a += .5) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (standable(px, pz, .6)) return { x: px, z: pz } } return { x, z } }
@@ -342,6 +365,7 @@ function drawHud() {
   }
   if (S.noteT > 0) { q.globalAlpha = Math.min(1, S.noteT); text(S.note, cx, Math.max(64, cy - 90), W < 700 ? 13 : 16, '#ffd27a'); q.globalAlpha = 1 }
   text(`HOSTILES ${GUARDS.length - S.kills}`, cx, 22, 14);
+  if (opts.fps) text(`${RES.fps} fps · ${Math.round(RES.scale * 100)}% res`, W - 14, 58, 11, '#46ffa8', 'right');
   // how exposed you are
   const vis = clamp(P.lit * [1, .6, .35][P.stance] + .08, 0, 1);
   q.fillStyle = '#0009'; q.fillRect(cx - 45, 30, 90, 4); q.fillStyle = vis > .6 ? '#ffb43a' : '#6fa8ff'; q.fillRect(cx - 45, 30, 90 * vis, 4);
@@ -420,8 +444,11 @@ function step(real) {
 }
 function loop(t) {
   requestAnimationFrame(loop);
-  const real = Math.min(.05, (t - last) / 1000) || 0; last = t; frame++;
+  const ms = t - last, real = Math.min(.1, ms / 1000) || 0; last = t; frame++;
   if (!PORT.data || !SOLDIER.gltf || !me) return;
-  step(real); renderMirror(); composer.render(); drawHud();
+  const lite = opts.quality === 0;
+  step(real); pace(ms);
+  rn.shadowMap.autoUpdate = !lite; if (lite && frame % 2 === 0) rn.shadowMap.needsUpdate = true;
+  renderMirror(); composer.render(); if (!lite || frame % 2 === 0) drawHud();
 }
 ready.then(() => requestAnimationFrame(loop));

@@ -1,9 +1,8 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Dust Line</title>
-<meta name="claude:search" content="A third-person stealth shooter set on a night-time container port. Move between floodlights, clear the guards, and use the yard crane and red drums. Playable with touch or keyboard and mouse.">
-<link rel="stylesheet" href="style.css">
-<style>:root{color-scheme:dark;padding:0}html,body{height:100%;margin:0;background:#0b111b;color:#e8edf4}</style>
-
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0b111b">
+<link rel="stylesheet" href="style.css"></head><body>
 <canvas id="hud"></canvas>
 <div id="touch">
 <button data-k="fire" class="big">Fire</button><button data-k="aim">Aim</button><button data-k="jump">Vault</button>
@@ -19,6 +18,7 @@
 <section class="right">
 <h3>Graphics</h3><div class="row"><button data-o="quality" data-v="0">Phone</button><button data-o="quality" data-v="1">High</button><button data-o="quality" data-v="2">Cinematic</button></div>
 <h3>Auto-fire on touch</h3><div class="row"><button data-o="auto" data-v="1">On</button><button data-o="auto" data-v="0">Off</button></div>
+<h3>FPS counter</h3><div class="row"><button data-o="fps" data-v="0">Off</button><button data-o="fps" data-v="1">On</button></div>
 <p class="brief">Clear 10 guards. Stay out of the floodlights, or shoot them out. The yard crane and red drums kill quietly or loudly.</p>
 <p id="load">Loading the port…</p><button id="deploy" disabled>Deploy</button></section></div>
 <div id="end" hidden><h2></h2><p></p><button>Play again</button></div>
@@ -26,4 +26,4 @@
 <script src="vendor/CopyShader.js"></script><script src="vendor/LuminosityHighPassShader.js"></script>
 <script src="vendor/EffectComposer.js"></script><script src="vendor/RenderPass.js"></script><script src="vendor/ShaderPass.js"></script><script src="vendor/UnrealBloomPass.js"></script>
 <script src="world.js"></script><script src="actors.js"></script><script src="game.js"></script>
-</body></html>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {})</script></body></html>
