@@ -3,7 +3,7 @@ const T = THREE, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), $ = s => d
 const R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, k, d) => a + (b - a) * (1 - Math.exp(-k * d));
 const TOUCH = matchMedia('(pointer:coarse)').matches;
-const opts = { gun: 0, perk: 0, camo: 0, quality: TOUCH ? 0 : 1, auto: 1, fps: 0, view: 0 };
+const opts = { gun: 0, perk: 0, camo: 0, quality: TOUCH ? 0 : 1, auto: 1, fps: 0, view: 0, lock: TOUCH ? 1 : 0 };
 try { Object.assign(opts, JSON.parse(localStorage.dustV6)) } catch (_) {}
 opts.view = opts.view ? 1 : 0;
 
@@ -134,7 +134,8 @@ async function loadPort(progress) {
         const tg = new T.BufferGeometry(); for (const a in geo.attributes) tg.setAttribute(a, geo.attributes[a]); tg.setIndex(new T.BufferAttribute(new Uint32Array(list), 1));
         const bb = new T.Box3(), v = V(); for (const i of list) bb.expandByPoint(v.fromArray(p, i * 3));
         tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new T.Sphere());
-        const m = new T.Mesh(tg, mesh.material); m.matrixAutoUpdate = false; m.userData.ctr = tg.boundingSphere.center; m.userData.r = tg.boundingSphere.radius; m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; g.add(m);
+        const m = new T.Mesh(tg, mesh.material); m.matrixAutoUpdate = false; m.userData.ctr = tg.boundingSphere.center; m.userData.r = tg.boundingSphere.radius;
+        m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; g.add(m);
         if (e.m === 'ground') PORT.grounds.push(m);
       }
     }

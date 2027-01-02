@@ -99,7 +99,12 @@ class Body {
     for (const n in mix) if (times[n] === undefined) times[n] = G[n] ? this.phase * SOLDIER.clips[n].duration : this.t % SOLDIER.clips[n].duration;
     Object.assign(want.low, mix); Object.assign(want.up, mix);
     if (s.reload > 0 && !s.dead) { want.up = { reload: 1 }; times.reload = s.reload * (SOLDIER.clips.reload.duration - .001) }
-    const rate = s.dead ? 18 : 11;
+    if (!s.dead && (s.knife || s.throwK)) {                  // gun slung on the back, arms free
+      const clip = s.throwK ? 'throw' : s.stabK ? 'stab' : 'knife';
+      want.up = { [clip]: 1 }; times[clip] = clip === 'knife' ? this.t % SOLDIER.clips.knife.duration : (s.throwK || s.stabK) * (SOLDIER.clips[clip].duration - .001);
+    }
+    if (this.knife) this.knife.visible = !!s.knife && !s.throwK && !s.dead;
+    const rate = s.dead ? 18 : s.throwK || s.stabK ? 22 : 11;
     for (const layer of ['low', 'up']) {
       const cur = this.w[layer]; let total = 0;
       for (const n in SOLDIER.clips) { cur[n] = damp(cur[n] || 0, want[layer][n] || 0, rate, d); if (cur[n] < .002) cur[n] = 0; total += cur[n] }
@@ -128,13 +133,29 @@ class Body {
     if (!s.dead) {
       this.flinch *= Math.exp(-7 * d); this.kick *= Math.exp(-13 * d);
       const right = V(cos, 0, -sin);
-      const aim = (s.sprint ? 0 : -s.pitch) * (s.stance === 2 ? .35 : 1);
+      const aim = (s.sprint || s.knife ? 0 : -s.pitch) * (s.stance === 2 ? .35 : 1);
       rotateWorld(this.bones.spine, right, aim * .45 - this.flinch * .25);
       rotateWorld(this.bones.chest, right, aim * .5 - this.kick * .5 - this.flinch * .2);
       rotateWorld(this.bones.head, right, aim * .05);
       this.root.updateMatrixWorld(true);
     }
     this.mag.visible = this.rifle.visible;
+    this.aimKnife();
+  }
+  // a fighting knife held in the right hand, pointed forward
+  giveKnife() {
+    const k = new T.Group(), mat = (color, metalness, roughness) => new T.MeshStandardMaterial({ color, metalness, roughness, envMapIntensity: 1.4 });
+    const part = (geo, m, z) => { const o = new T.Mesh(geo, m); o.position.z = z; o.castShadow = true; o.frustumCulled = false; k.add(o) };
+    const blade = new T.Shape(); blade.moveTo(-.024, 0); blade.lineTo(.02, 0); blade.lineTo(.02, .15); blade.quadraticCurveTo(.012, .2, -.008, .235); blade.lineTo(-.024, .17);
+    const bg = new T.ExtrudeGeometry(blade, { depth: .006, bevelEnabled: false }); bg.translate(0, 0, -.003); bg.rotateX(Math.PI / 2); bg.rotateZ(Math.PI / 2);
+    part(bg, mat(0xc4ccd4, .95, .22), .06); part(new T.BoxGeometry(.018, .075, .016), mat(0x2a2d31, .8, .4), .055); part(new T.BoxGeometry(.028, .036, .12), mat(0x14151a, .2, .8), -.005);
+    k.visible = false; this.bones.handR.add(k); k.position.set(0, .075, 0); this.knife = k; this.knifeSet = false;
+  }
+  // point the blade forward once, in the settled knife pose; after that it follows the hand
+  aimKnife() {
+    if (this.knifeSet || !this.knife || this.w.up.knife < .98) return; this.knifeSet = true;
+    const q = this.bones.handR.getWorldQuaternion(new T.Quaternion()).invert();
+    this.knife.quaternion.copy(q).multiply(new T.Quaternion().setFromEuler(new T.Euler(-.22, this.face, 0, 'YXZ')));
   }
   muzzle(sniper) { return this.bones.weapon.localToWorld(V(0, sniper ? .94 : .62, .052)) }
   point(name) { return this.bones[name].getWorldPosition(V()) }
@@ -162,9 +183,10 @@ function buildViewModel(body, gun) {
   body.root.updateMatrixWorld(true);
   const toWeapon = new T.Matrix4().copy(weapon.matrixWorld).invert();
   const take = (mesh, keep) => {
+    if (gun === 'Knife' && keep) return;
     const g = mesh.geometry, idx = g.index.array, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, map = new Map(), out = [];
     const bones = mesh.skeleton.bones;
-    const armish = i => { let w = 0, b = 0; for (let k = 0; k < 4; k++) if (sw.array[i * 4 + k] > w) { w = sw.array[i * 4 + k]; b = si.array[i * 4 + k] } return /^(hand|farm)/.test(bones[b].name) };
+    const armish = i => { let w = 0, b = 0; for (let k = 0; k < 4; k++) if (sw.array[i * 4 + k] > w) { w = sw.array[i * 4 + k]; b = si.array[i * 4 + k] } return (gun === 'Knife' ? /^(hand|farm)R/ : /^(hand|farm)/).test(bones[b].name) };
     for (let t = 0; t < idx.length; t += 3) { const tri = [idx[t], idx[t + 1], idx[t + 2]]; if (keep || tri.every(armish)) for (const i of tri) { if (!map.has(i)) map.set(i, map.size); out.push(map.get(i)) } }
     if (!out.length) return;
     const pos = new Float32Array(map.size * 3), geo = new T.BufferGeometry();
@@ -180,6 +202,15 @@ function buildViewModel(body, gun) {
     let p = o, part = 'Soldier'; while (p && p !== body.root) { if (['Rifle', 'Sniper', 'Mag'].includes(p.name)) part = p.name; p = p.parent }
     if (part === 'Soldier') take(o, false); else if (part === gun || part === 'Mag') take(o, true);
   });
+  if (gun === 'Knife') {                   // right forearm coming in from the lower right, blade up and forward
+    const toRoot = new T.Matrix4().copy(body.root.matrixWorld).invert().multiply(weapon.matrixWorld);
+    const at = b => body.root.worldToLocal(b.getWorldPosition(V())), hand = at(body.bones.handR), elbow = at(body.bones.farmR);
+    const q = new T.Quaternion().setFromUnitVectors(elbow.sub(hand).normalize(), V(.42, -.5, .76).normalize());
+    for (const m of holder.children) { m.geometry.applyMatrix4(toRoot); m.geometry.translate(-hand.x, -hand.y, -hand.z); m.geometry.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(q)); m.geometry.computeVertexNormals() }
+    const k = body.knife.clone(); k.visible = true; k.position.set(-.035, .025, -.05);
+    k.quaternion.setFromUnitVectors(V(0, 0, 1), V(-.3, .55, -.78).normalize()); k.scale.setScalar(1.15); holder.add(k);
+    const root = new T.Group(); root.add(holder); return root;
+  }
   holder.rotation.x = -Math.PI / 2;        // barrel runs along +Y on the weapon bone
   const root = new T.Group(); root.add(holder); return root;
 }

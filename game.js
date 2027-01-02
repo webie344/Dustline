@@ -2,7 +2,8 @@
 const WEAPONS = [
   { n: 'Carbine', mag: 30, reserve: 150, rate: .09, dmg: 30, kick: .011, rl: 2.0, fov: 50, auto: 1, snd: 0 },
   { n: 'Viper SMG', mag: 36, reserve: 180, rate: .062, dmg: 21, kick: .008, rl: 1.6, fov: 55, auto: 1, snd: 2 },
-  { n: 'Longshot', mag: 5, reserve: 25, rate: 1.15, dmg: 115, kick: .055, rl: 2.6, fov: 20, snd: 1 }];
+  { n: 'Longshot', mag: 5, reserve: 25, rate: 1.15, dmg: 115, kick: .055, rl: 2.6, fov: 20, snd: 1 },
+  { n: 'Knife', mag: 1, reserve: 0, rate: .6, fov: 66, knife: 1 }];
 const P = { p: V(0, 0, 18), v: V(), yaw: 0, pitch: -.04, hp: 100, max: 100, stance: 0, slide: 0, air: false, vault: null, lit: 0, hurtAt: -9, dead: false };
 const S = { mode: 'menu', t: 0, slow: 0, slowTarget: null, note: '', noteT: 0, cur: 0, cool: 0, reload: 0, recoil: 0, ads: 0, run: false, kills: 0, head: 0, env: 0, shots: 0, hits: 0, shake: 0, hitT: 0, hitHead: false, hurtA: 0, hurtDir: 0, intro: 0, endT: 0, steps: 0 };
 const keys = {}, input = { x: 0, y: 0, fire: false, aim: false };
@@ -20,7 +21,7 @@ const GRADE = { uniforms: { tDiffuse: { value: null }, t: { value: 0 }, hurt: { 
   vec3 c;c.r=texture2D(tDiffuse,u-d*r*.006).r;c.g=texture2D(tDiffuse,u).g;c.b=texture2D(tDiffuse,u+d*r*.006).b;
   float l=dot(c,vec3(.2126,.7152,.0722));
   c*=mix(vec3(.90,1.0,1.12),vec3(1.10,1.01,.90),smoothstep(.04,.5,l));   // teal shadows, warm highlights
-  c=pow(max(c,0.),vec3(1./2.2));
+  c=clamp(pow(max(c,0.),vec3(1./2.2)),0.,1.);
   c=mix(c,c*c*(3.-2.*c),.18);
   c*=1.-r*(.75+bars*2.);
   c+=(fract(sin(dot(u*vec2(917.,613.)+t,vec2(12.9898,78.233)))*43758.5)-.5)*.028;
@@ -91,11 +92,12 @@ async function boot() {
   guns.cables = [-1.1, 1.1].flatMap(dx => [-1.2, 1.2].map(dz => { const m = new T.Mesh(new T.CylinderGeometry(.025, .025, 1, 5), new T.MeshStandardMaterial({ color: 0x14161a, metalness: .8, roughness: .4 })); scene.add(m); return { m, dx, dz } }));
   placeCrane();
   buildNav();
-  me = new Body(opts.camo); me.face = Math.PI;
+  me = new Body(opts.camo); me.face = Math.PI; me.giveKnife();
   [[-2, -8], [5, -21], [-10, -27], [-4, -43], [12, -33], [19, -24], [6, -60], [-31, -24], [-30, -46], [22, -52]].forEach(([x, z], i) => { const c = freeNear(x, z); GUARDS.push(new Guard(c.x, c.z, i)) });
   [[295, -30], [309.5, -41], [293, 7.5], [327, -33], [63, -122], [73, -129]].forEach(([x, z], i) => { const c = freeNear(x, z), gd = new Guard(c.x, c.z, 10 + i); gd.inside = x > 200; if (gd.inside) gd.body.root.visible = false; GUARDS.push(gd) });
   GUARDS.forEach(g => g.inside = !!g.inside);
   for (const [x, y, z, hex, i, dist] of D.inlights) { const l = addSource(V(x, y, z), hex, i, dist, 0); l.parts[0].scale.setScalar(1.3); l.parts[0].material.opacity = .3; l.parts[0].visible = false; AREA.lamps.push(l.parts[0]) }
+  addSource(V(D.gate[0], 5, D.gate[1] + 1.5), '#d9ffe6', 1.8, 16, 0).parts[0].visible = false;
   for (const [x, y, z] of D.isle) addSource(V(x, y, z), '#ffc27a', 2.0, 22, 0);
   status('Warming up…'); rn.setRenderTarget(composer.readBuffer); rn.compile(scene, cam); rn.setRenderTarget(null);   // build shaders now, not mid-fight
   status('Ready'); $('#deploy').disabled = false;
@@ -105,7 +107,7 @@ const ready = boot().catch(e => { $('#load').textContent = 'Could not load. Serv
 
 $('#deploy').onclick = () => {
   audio(); P.max = opts.perk === 0 ? 140 : 100; P.hp = P.max;
-  const w = [opts.gun, 2].map(i => ({ ...WEAPONS[i], ammo: WEAPONS[i].mag })); S.guns = w; S.cur = 0;
+  const w = [opts.gun, 2, 3].map(i => ({ ...WEAPONS[i], ammo: WEAPONS[i].mag })); S.guns = w; S.cur = 0; S.nades = 3;
   me.setCamo(opts.camo); document.body.classList.remove('menu');
   S.mode = 'intro'; S.intro = 0; document.body.classList.add('cine'); sfx.horn();
   if (TOUCH) try { document.documentElement.requestFullscreen().then(() => screen.orientation.lock('landscape')).catch(() => {}) } catch (_) {}
@@ -119,6 +121,7 @@ const AREA = { inside: false, hidden: [], lamps: [], busy: false };
 const near2 = (p, q, r) => Math.hypot(p.x - q[0], p.z - q[1]) < r;
 function doorHere() { const S_ = PORT.data.ship; return AREA.inside ? near2(P.p, S_.exit, 2.2) : near2(P.p, S_.door, 2.4) }
 function setArea(inside) {
+  NADES.splice(0).forEach(n => scene.remove(n.m)); LOCK.t = null;
   AREA.inside = inside;
   AREA.hidden.forEach(o => o.visible = true); AREA.hidden = [];
   if (inside) {
@@ -150,7 +153,9 @@ function act(k) {
   if (k === 'use' && doorHere()) { goThroughDoor(); return }
   if (k === 'use') { const c = PORT.data.console; if (Math.hypot(P.p.x - c[0], P.p.z - c[2]) < 3.2) { S.mode = 'crane'; P.v.set(0, 0, 0); input.fire = false; note('CRANE: move to steer. Fire grabs or drops. Use to leave.', 6) } else note('The crane console is west of the yard (green light on your map)') }
   if (k === 'reload' && !S.reload && w.ammo < w.mag && w.reserve > 0) { S.reload = w.rl * (opts.perk === 2 ? .65 : 1); S.reloadLen = S.reload; sfx.click(900) }
-  if (k === 'swap') { S.cur ^= 1; S.reload = 0; S.cool = .45; sfx.click(1200); me.rifle.visible = S.guns[S.cur].n !== 'Longshot'; me.sniper.visible = !me.rifle.visible }
+  if (k === 'swap' || k === 'knife') equip(k === 'knife' ? (S.cur === 2 ? S.lastGun || 0 : 2) : (S.cur + 1) % 3);
+  if (k === 'nade') throwNade();
+  if (k === 'lock') { opts.lock = opts.lock ? 0 : 1; choose(); LOCK.t = null; note(opts.lock ? 'Lock-on aim ON' : 'Lock-on aim OFF', 1.2) }
   if (k === 'crouch') { if (S.run && !P.air) { P.slide = .85; P.stance = 1; P.v.multiplyScalar(1.15); noise(1800, 300, .7, .2) } else P.stance = P.stance === 1 ? 0 : 1 }
   if (k === 'prone') P.stance = P.stance === 2 ? 0 : 2;
   if (k === 'jump') {
@@ -162,11 +167,11 @@ function act(k) {
   }
 }
 addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true;
-  const k = { KeyR: 'reload', KeyC: 'crouch', KeyZ: 'prone', Space: 'jump', KeyE: 'use', KeyQ: 'swap', KeyV: 'view' }[e.code];
+  const k = { KeyR: 'reload', KeyC: 'crouch', KeyZ: 'prone', Space: 'jump', KeyE: 'use', KeyQ: 'swap', KeyV: 'view', KeyG: 'nade', KeyF: 'knife', KeyT: 'lock' }[e.code];
   if (k) act(k); else if (S.mode === 'intro' && e.code === 'Enter') play();
-  if (e.code === 'Digit1' && S.cur || e.code === 'Digit2' && !S.cur) act('swap'); if (e.code === 'KeyM' && S.mode !== 'menu') location.reload() });
+  const slot = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code); if (slot >= 0 && S.mode === 'play' && slot !== S.cur) equip(slot); if (e.code === 'KeyM' && S.mode !== 'menu') location.reload() });
 addEventListener('keyup', e => keys[e.code] = false);
-const look = (dx, dy) => { if (S.mode !== 'play') return; const s = (TOUCH ? .0056 : .0022) * cam.fov / 68; P.yaw -= dx * s; P.pitch = clamp(P.pitch - dy * s, -1.1, 1.0) };
+const look = (dx, dy) => { if (S.mode !== 'play') return; if (Math.hypot(dx, dy) > 5 && LOCK.t) { LOCK.t = null; LOCK.pause = .55 } const s = (TOUCH ? .0056 : .0022) * cam.fov / 68; P.yaw -= dx * s; P.pitch = clamp(P.pitch - dy * s, -1.1, 1.0) };
 let stick = null, drag = null;
 const cv = rn.domElement;
 cv.addEventListener('pointerdown', e => {
@@ -189,6 +194,101 @@ document.querySelectorAll('[data-k]').forEach(b => {
   if (k === 'fire') b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => input.fire = false;
 });
 
+// ---------- switching weapons and the knife ----------
+function equip(i) {
+  if (S.throwT || i === S.cur) return;
+  if (S.cur < 2) S.lastGun = S.cur;
+  S.cur = i; S.reload = 0; S.cool = .4; S.stabT = 0; sfx.click(i === 2 ? 2600 : 1200); input.aim = false;
+  if (i < 2) { me.rifle.visible = S.guns[i].n !== 'Longshot'; me.sniper.visible = !me.rifle.visible }   // with the knife out, the last gun rides on his back
+  if (i === 2) note('Knife out. Get close: it is silent.', 2);
+}
+function stab() {
+  S.cool = S.guns[2].rate; S.stabT = .001; S.stabbed = false; noise(3000, 900, .14, .25);
+}
+function stabHit() {
+  S.stabbed = true;
+  const f = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
+  let best = null, bd = 2.3;
+  for (const e of GUARDS) { if (e.dead || e.inside !== AREA.inside) continue; const to = e.pos.clone().sub(P.p), d = Math.hypot(to.x, to.z);
+    if (d < bd && (d < .9 || (to.x * f.x + to.z * f.z) / d > .45) && clear(V(P.p.x, 1.2, P.p.z), V(e.pos.x, 1.2, e.pos.z))) { best = e; bd = d } }
+  if (!best) return;
+  burst(V(best.pos.x, 1.25, best.pos.z), 8, 1.8, { color: 0x6a1410, size: .1, life: .4, g: 6 }); sfx.hit(); S.hitT = .2; S.hits++; S.shots++;
+  killGuard(best, 'knife', f);           // no shot, so nobody else is alerted
+}
+
+// ---------- lock-on aim ----------
+const LOCK = { t: null, lost: 0, pause: 0 };
+const chestOf = e => e.body.point('chest');
+function canSee(e) { return clear(cam.position.clone().addScaledVector(V(0, 0, -1).applyQuaternion(cam.quaternion), Math.max(0, me.point('head').sub(cam.position).dot(V(0, 0, -1).applyQuaternion(cam.quaternion)))), chestOf(e)) || clear(me.point('head'), chestOf(e)) }
+function lockOn(d, real) {
+  LOCK.pause -= real;
+  const w = S.guns[S.cur], range = w.knife ? 5 : w.n === 'Longshot' ? 90 : 45;
+  const on = opts.lock && S.mode === 'play' && LOCK.pause <= 0 && !S.run && !P.vault;
+  if (!on) { LOCK.t = null; return }
+  let e = LOCK.t;
+  if (e && (e.dead || e.inside !== AREA.inside || e.pos.distanceTo(P.p) > range + 6)) e = LOCK.t = null;
+  if (e && frame % 6 === 0) LOCK.lost = canSee(e) ? 0 : LOCK.lost + 6 * real;
+  if (e && LOCK.lost > .8) e = LOCK.t = null;
+  if (!e && frame % 6 === 0) {                     // nearest to the crosshair that is actually visible
+    const fwd = V(0, 0, -1).applyQuaternion(cam.quaternion); let best = 1e9;
+    for (const c of GUARDS) { if (c.dead || c.inside !== AREA.inside) continue; const to = chestOf(c).sub(cam.position), dist = to.length(), ang = fwd.angleTo(to);
+      if (dist > range || ang > (w.knife ? 1.5 : .62)) continue; const score = ang * 40 + dist * .3; if (score < best && canSee(c)) { best = score; e = c } }
+    LOCK.t = e; LOCK.lost = 0;
+  }
+  if (!e || LOCK.lost > 0) return;
+  const to = chestOf(e).sub(cam.position), yaw = Math.atan2(-to.x, -to.z), pitch = Math.atan2(to.y, Math.hypot(to.x, to.z)), k = 1 - Math.exp(-14 * real);
+  P.yaw += Math.atan2(Math.sin(yaw - P.yaw), Math.cos(yaw - P.yaw)) * k; P.pitch += (clamp(pitch, -1.1, 1.0) - P.pitch) * k;
+}
+
+// ---------- grenades ----------
+const NADES = [];
+const nadeGeo = new T.SphereGeometry(.07, 10, 8), nadeMat = new T.MeshStandardMaterial({ color: 0x2f3a24, metalness: .5, roughness: .5 });
+function throwNade() {
+  if (S.throwT || P.vault || P.stance === 2) return;
+  if (!S.nades) { note('No grenades left. Take more from the fallen.'); return }
+  S.nades--; S.throwT = .001; S.thrown = false; S.reload = 0; sfx.click(1800);
+}
+function releaseNade() {
+  S.thrown = true;
+  const from = me.bones.handR.getWorldPosition(V()), fwd = V(0, 0, -1).applyQuaternion(cam.quaternion);
+  // if the way from the body to the hand crosses a wall, drop it from the chest instead
+  const chest = me.point('chest'), out = from.clone().sub(chest); if (rayBoxes(chest, out.clone().normalize(), out.length())) from.copy(chest);
+  let v = fwd.clone().multiplyScalar(15); v.y += 3.5;
+  if (LOCK.t && !LOCK.t.dead) {                    // lob it onto the locked target
+    const to = LOCK.t.pos.clone().add(V(0, .2, 0)).sub(from), flat = Math.hypot(to.x, to.z), time = clamp(flat / 14, .55, 1.5);
+    v = V(to.x / time, to.y / time + 6 * time, to.z / time);
+  }
+  const m = new T.Mesh(nadeGeo, nadeMat); m.position.copy(from); m.castShadow = true; scene.add(m);
+  NADES.push({ m, v, fuse: 2.1 });
+}
+function updateNades(d) {
+  for (let i = NADES.length - 1; i >= 0; i--) {
+    const n = NADES[i], p = n.m.position, steps = Math.ceil(d / .012) || 1, h = d / steps;
+    for (let s = 0; s < steps; s++) {
+      n.v.y -= 12 * h;
+      for (const a of ['x', 'y', 'z']) {
+        p[a] += n.v[a] * h;
+        const hit = PORT.boxes.some(b => !b.off && p.x > b.a - .07 && p.x < b.b + .07 && p.z > b.c - .07 && p.z < b.d + .07 && p.y > b.lo - .07 && p.y < b.hi + .07) || a === 'y' && p.y < .07 && inArea(p.x, p.z);
+        if (hit) { p[a] -= n.v[a] * h; if (Math.abs(n.v[a]) > 2) sfx.click(500); n.v[a] *= -.35; n.v.x *= a === 'y' ? .8 : 1; n.v.z *= a === 'y' ? .8 : 1 }
+      }
+    }
+    n.m.rotation.x += d * 9;
+    if ((n.fuse -= d) <= 0 || p.y < -2) { scene.remove(n.m); NADES.splice(i, 1); if (p.y > -2) explode(p.clone(), 7.5) }
+  }
+}
+function explode(at, radius) {
+  sfx.boom(); S.shake = Math.max(S.shake, clamp(2.4 - P.p.distanceTo(at) * .08, .3, 2));
+  for (let i = 0; i < 22; i++) emit(at.clone().add(V(0, .3, 0)), { color: i % 3 ? 0xff7a1c : 0xffd27a, size: R(.5, 1.3), grow: R(1.5, 4), life: R(.2, .6), add: true, v: V(R(-5, 5), R(0, 6), R(-5, 5)) });
+  for (let i = 0; i < 12; i++) emit(at.clone(), { smoke: true, color: 0x2a2c31, size: 1, grow: 1.7, life: R(1.5, 3.2), op: .8, v: V(R(-1.5, 1.5), R(.5, 2.4), R(-1.5, 1.5)) });
+  burst(at, 36, 11, { color: 0xffb347, size: .08, life: 1.1, add: true, g: 12 });
+  const flash = addSource(at.clone().add(V(0, 1, 0)), '#ff8a2a', 6, 26, 0); setTimeout(() => { flash.on = false; flash.parts.forEach(o => scene.remove(o)); const i = sources.indexOf(flash); if (i >= 0) sources.splice(i, 1) }, 240);
+  const src = at.clone().add(V(0, .5, 0)), reaches = t => clear(src, t);
+  for (const e of GUARDS) { if (e.dead || e.inside !== AREA.inside) continue; const dist = e.pos.distanceTo(at), open = dist < radius + 3 && (reaches(V(e.pos.x, 1.3, e.pos.z)) || reaches(V(e.pos.x, 1.7, e.pos.z)));
+    if (open && dist < radius) killGuard(e, 'blast', e.pos.clone().sub(at)); else if (open) { e.hp -= 50; if (e.hp <= 0) killGuard(e, 'blast', e.pos.clone().sub(at)); else e.alert(at, true) } else if (dist < 35) e.alert(at, false) }
+  const dist = P.p.distanceTo(at); if (dist < radius && reaches(V(P.p.x, P.p.y + 1, P.p.z))) hurt(100 * (1 - dist / radius), at);
+  if (!AREA.inside) barrels.forEach(o => { if (!o.box.off && Math.hypot(o.x - at.x, o.z - at.z) < 4.5) setTimeout(() => boom(o), 150) });
+}
+
 // ---------- damage and destruction ----------
 function hurt(n, from) {
   if (S.mode !== 'play' && S.mode !== 'crane' || P.dead) return;
@@ -201,7 +301,7 @@ function killGuard(g, how, dir) {
   g.hp = 0; g.dead = (Math.sin(g.face) * dir.x + Math.cos(g.face) * dir.z) > 0 ? 'death_front' : 'death_back';
   g.vx = g.vz = 0; S.kills++; sfx.kill();
   if (how === 'head') S.head++; if (how === 'crush' || how === 'blast') S.env++;
-  note({ head: 'HEADSHOT', crush: 'CRUSHED  +300', blast: 'BLOWN UP  +250' }[how] || 'HOSTILE DOWN', 1.8);
+  note({ knife: 'SILENT TAKEDOWN  +150', head: 'HEADSHOT', crush: 'CRUSHED  +300', blast: 'BLOWN UP  +250' }[how] || 'HOSTILE DOWN', 1.8);
   drops.push({ p: g.pos.clone(), m: null });
   const last = S.kills === GUARDS.length, left = GUARDS.filter(o => !o.dead);
   if (!last && !AREA.inside && left.every(o => o.inside)) setTimeout(() => note('The rest are aboard the ship. CREW ACCESS is on the quay.', 5), 1900);
@@ -313,7 +413,7 @@ function move(d) {
   S.run = (keys.ShiftLeft || keys.ShiftRight || TOUCH && l > .97) && y < -.6 && !input.aim && !input.fire && !S.reload;
   if (S.run && P.stance && !P.slide) P.stance = 0;
   const boost = opts.perk === 1 ? 1.12 : 1;
-  const sp = (P.stance === 2 ? .9 : P.stance === 1 ? 1.8 : S.run ? 6.4 : input.aim ? 1.8 : 4.1) * boost, c = Math.cos(P.yaw), s = Math.sin(P.yaw);
+  const sp = (P.stance === 2 ? .9 : P.stance === 1 ? 1.8 : S.run ? 6.4 : input.aim ? 1.8 : 4.1) * boost * (S.cur === 2 && !P.stance ? 1.08 : 1), c = Math.cos(P.yaw), s = Math.sin(P.yaw);
   if (P.vault) { const q = P.vault; q.t += d / .55; const k = Math.min(q.t, 1); P.p.lerpVectors(q.a, q.b, k); P.p.y = q.a.y + Math.sin(k * Math.PI) * (q.h - q.a.y); P.v.set((q.b.x - q.a.x) / .55, 0, (q.b.z - q.a.z) / .55); if (q.t >= 1) { P.vault = null; P.air = true; P.v.y = 0 } return }
   const grip = P.slide ? 0 : P.air ? 2.5 : 11;
   P.slide = Math.max(0, P.slide - d); if (P.slide) P.v.multiplyScalar(Math.exp(-1.0 * d));
@@ -332,11 +432,11 @@ function move(d) {
 // ---------- first-person view model ----------
 const VIEW = {};
 function viewModel(real) {
-  const on = opts.view === 1 && S.mode === 'play' && !P.dead && !(S.ads > .6 && S.cur === 1), name = S.guns && S.guns[S.cur].n === 'Longshot' ? 'Sniper' : 'Rifle';
+  const on = opts.view === 1 && S.mode === 'play' && !P.dead && !(S.ads > .6 && S.cur === 1), name = S.guns && S.guns[S.cur].n === 'Longshot' ? 'Sniper' : S.cur === 2 ? 'Knife' : 'Rifle';
   for (const k in VIEW) VIEW[k].visible = false;
   if (!on) return;
   if (!VIEW[name]) {                                      // bake once, with the arms in the standing aim pose
-    if (S.reload || S.run || P.stance || P.air || Math.hypot(P.v.x, P.v.z) > .2) return;
+    if (S.reload || S.run || P.stance || P.air || S.throwT || S.stabT || Math.hypot(P.v.x, P.v.z) > .2 ) return;
     VIEW[name] = buildViewModel(me, name); VIEW[name].traverse(o => o.matrixAutoUpdate = true); scene.add(VIEW[name]);
   }
   const m = VIEW[name], a = S.ads, moving = Math.min(1, Math.hypot(P.v.x, P.v.z) / 4), dip = S.reload ? Math.sin((1 - S.reload / S.reloadLen) * Math.PI) : 0;
@@ -344,8 +444,10 @@ function viewModel(real) {
   const off = V(.15 * (1 - a) + Math.cos(me.phase * 6.283) * .012 * moving,
     -.225 + .075 * a - Math.abs(Math.sin(me.phase * 6.283)) * .014 * moving - dip * .16 - (S.run ? .06 : 0),
     -.43 + S.recoil * .05 + .08 * a);
+  if (name === 'Knife') { const k = Math.sin(Math.PI * clamp(((S.stabT || 0) - .2) / .6, 0, 1)); off.set(.19 - .15 * k + Math.cos(me.phase * 6.283) * .014 * moving, -.17 + .05 * k, -.44 - .3 * k) }
+  if (S.throwT) off.y -= .5 * Math.sin(Math.PI * S.throwT);
   m.position.copy(cam.position).add(off.applyQuaternion(cam.quaternion));
-  m.quaternion.copy(cam.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(S.recoil * .04 - dip * .7 - (S.run ? .35 : 0), S.run ? .5 : 0, dip * .35)));
+  m.quaternion.copy(cam.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(S.recoil * .04 - dip * .7 - (S.run && name !== 'Knife' ? .35 : 0), S.run && name !== 'Knife' ? .5 : 0, dip * .35)));
   me.root.visible = false;
 }
 
@@ -417,6 +519,9 @@ function drawHud() {
     if (S.hitT > 0) for (const i of [-1, 1]) for (const j of [-1, 1]) line(cx + i * 5, cy + j * 5, cx + i * 12, cy + j * 12, S.hitHead ? '#ffb43a' : '#fff', 2.5);
     if (S.hurtA > .02) { const a = S.hurtDir - (P.yaw + Math.PI), r = 70; q.strokeStyle = `rgba(255,60,40,${S.hurtA})`; q.lineWidth = 6; q.beginPath(); q.arc(cx, cy, r, -Math.PI / 2 - a - .35, -Math.PI / 2 - a + .35); q.stroke() }
   }
+  if (S.mode === 'play' && LOCK.t && !LOCK.t.dead) { const p = LOCK.t.body.point('chest').project(cam); if (p.z < 1) {
+    const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * Hh, r = clamp(200 / LOCK.t.pos.distanceTo(P.p), 8, 34);
+    for (const i of [-1, 1]) for (const j of [-1, 1]) { line(x + i * r, y + j * r * 1.4, x + i * r * .45, y + j * r * 1.4, '#ff4a3a', 2); line(x + i * r, y + j * r * 1.4, x + i * r, y + j * r * .75, '#ff4a3a', 2) } } }
   if (S.noteT > 0) { q.globalAlpha = Math.min(1, S.noteT); text(S.note, cx, Math.max(64, cy - 90), W < 700 ? 13 : 16, '#ffd27a'); q.globalAlpha = 1 }
   text(`HOSTILES ${GUARDS.length - S.kills}`, cx, 22, 14);
   if (opts.fps) text(`${RES.fps} fps · ${Math.round(RES.scale * 100)}% res`, W - 14, 58, 11, '#46ffa8', 'right');
@@ -427,7 +532,7 @@ function drawHud() {
   const bx = TOUCH ? cx - 40 : cx;
   q.fillStyle = '#0009'; q.fillRect(bx - 90, Hh - 22, 180, 6); q.fillStyle = P.hp > P.max * .35 ? '#e9e4d8' : '#ff4a3a'; q.fillRect(bx - 90, Hh - 22, 180 * P.hp / P.max, 6);
   const ax = TOUCH ? bx : W - 24, al = TOUCH ? 'center' : 'right';
-  text(S.reload ? 'RELOADING' : `${w.ammo} / ${w.reserve}`, ax, Hh - (TOUCH ? 38 : 30), 22, w.ammo < w.mag * .25 ? '#ff7a5a' : '#fff', al); text(w.n.toUpperCase(), ax, Hh - (TOUCH ? 58 : 14), 10, '#ffb43a', al);
+  text(w.knife ? 'KNIFE' : S.reload ? 'RELOADING' : `${w.ammo} / ${w.reserve}`, ax, Hh - (TOUCH ? 38 : 30), 22, w.ammo < w.mag * .25 ? '#ff7a5a' : '#fff', al); text(`${w.n.toUpperCase()}  ·  GRENADES ${S.nades}`, ax, Hh - (TOUCH ? 58 : 14), 10, '#ffb43a', al);
   // map
   const R0 = 58, mx = R0 + 12, my = R0 + 12, sc = 1.35;
   q.save(); q.beginPath(); q.arc(mx, my, R0, 0, 7); q.fillStyle = '#060b14c8'; q.fill(); q.clip(); q.translate(mx, my); q.rotate(P.yaw); q.scale(sc, sc); q.translate(-P.p.x, -P.p.z);
@@ -436,6 +541,10 @@ function drawHud() {
   const dot = (x, z, c, r) => { q.fillStyle = c; q.beginPath(); q.arc(x, z, r, 0, 7); q.fill() };
   dot(PORT.data.console[0], PORT.data.console[2], '#46ffa8', 1.8); const dr = AREA.inside ? PORT.data.ship.exit : PORT.data.ship.door; dot(dr[0], dr[1], '#4ad2ff', 2.6); for (const d of drops) dot(d.p.x, d.p.z, '#fff', 1);
   for (const g of GUARDS) if (!g.dead && g.inside === AREA.inside && (g.state !== 'patrol' || g.pos.distanceTo(P.p) < 16)) dot(g.pos.x, g.pos.z, g.state === 'fight' ? '#ff4a3a' : '#ffa03a', 1.9);
+  if (!AREA.inside) { const isle = P.p.z > -68 ? PORT.data.gate : [66, -126];     // sand-coloured marker pointing the way to the island
+    let dx = (isle[0] - P.p.x) * sc, dz = (isle[1] - P.p.z) * sc; const k = Math.min(1, (R0 - 7) / Math.hypot(dx, dz)); dx *= k; dz *= k;
+    const co = Math.cos(P.yaw), si = Math.sin(P.yaw), ux = dx * co - dz * si, uz = dx * si + dz * co;
+    q.restore(); q.save(); q.fillStyle = '#ffd27a'; q.beginPath(); q.arc(mx + ux, my + uz, 5, 0, 7); q.fill(); q.fillStyle = '#000'; q.font = '700 8px system-ui,sans-serif'; q.textAlign = 'center'; q.fillText('I', mx + ux, my + uz + 3) }
   q.restore(); q.fillStyle = '#4ad2ff'; q.beginPath(); q.moveTo(mx, my - 6); q.lineTo(mx + 4, my + 4); q.lineTo(mx - 4, my + 4); q.fill();
   if (S.mode === 'play' && doorHere()) text((TOUCH ? 'USE: ' : 'E: ') + (AREA.inside ? 'leave the ship' : 'go aboard the ship'), cx, cy + 70, 14, '#4ad2ff');
   const c = PORT.data.console; if (S.mode === 'play' && Math.hypot(P.p.x - c[0], P.p.z - c[2]) < 3.2) text(TOUCH ? 'USE: drive the yard crane' : 'E: drive the yard crane', cx, cy + 70, 14, '#46ffa8');
@@ -461,15 +570,20 @@ function step(real) {
     for (let n = Math.ceil(d / .02), i = 0; i < n; i++) move(d / n);
     const sp = Math.hypot(P.v.x, P.v.z), st = Math.floor(me.phase * 2); if (st !== S.steps && sp > .8 && !P.air && !P.slide) { sfx.step(sp > 3); if (sp > 3) emit(P.p.clone().add(V(0, .06, 0)), { smoke: true, color: 0x9fb0c4, size: .2, grow: 1.1, life: .4, op: .35 }) } S.steps = st;
     S.cool -= d;
+    if (S.stabT) { S.stabT += d / .5; if (S.stabT > .42 && !S.stabbed) stabHit(); if (S.stabT >= 1) S.stabT = 0 }
+    if (S.throwT) { S.throwT += d / .75; if (S.throwT > .52 && !S.thrown) releaseNade(); if (S.throwT >= 1) { S.throwT = 0; S.cool = .15 } }
+    lockOn(d, real);
     if (S.reload && (S.reload -= d) <= 0) { S.reload = 0; const n = Math.min(w.mag - w.ammo, w.reserve); w.ammo += n; w.reserve -= n; sfx.click(2200) }
     if (TOUCH && opts.auto && frame % 5 === 0) { const dir = V(0, 0, -1).applyQuaternion(cam.quaternion), o = cam.position.clone(); o.addScaledVector(dir, Math.max(0, me.point('head').sub(o).dot(dir))); const h = trace(o, dir, 45); S.onTarget = !!(h && h.guard) }
     else if (!TOUCH && frame % 5 === 0) { const dir = V(0, 0, -1).applyQuaternion(cam.quaternion), o = cam.position.clone().addScaledVector(dir, 2); const h = trace(o, dir, 60); S.onTarget = !!(h && h.guard) }
-    if ((input.fire || TOUCH && opts.auto && S.onTarget && S.cur === 0) && S.cool <= 0 && !S.reload && !S.run && !P.vault && !P.slide) { shoot(); if (!w.auto) input.fire = false }
+    const ready = S.cool <= 0 && !S.reload && !S.run && !P.vault && !P.slide && !S.throwT;
+    if (w.knife) { const close = TOUCH && opts.auto && LOCK.t && LOCK.t.pos.distanceTo(P.p) < 2; if ((input.fire || close) && ready && P.stance !== 2) { stab(); input.fire = false } }
+    else if ((input.fire || TOUCH && opts.auto && S.onTarget && S.cur === 0) && ready) { shoot(); if (!w.auto) input.fire = false }
     if (S.t - P.hurtAt > 6) P.hp = Math.min(P.max, P.hp + d * 12);        // recover only after a lull
-    for (let i = drops.length - 1; i >= 0; i--) if (drops[i].p.distanceTo(P.p) < 1.4) { S.guns.forEach(g => g.reserve += g.mag); drops.splice(i, 1); sfx.click(1500); note('Ammunition taken', 1.2) }
+    for (let i = drops.length - 1; i >= 0; i--) if (drops[i].p.distanceTo(P.p) < 1.4) { S.guns.forEach(g => g.knife || (g.reserve += g.mag)); const nade = S.nades < 3 && Math.random() < .5; if (nade) S.nades++; drops.splice(i, 1); sfx.click(1500); note(nade ? 'Ammunition and a grenade taken' : 'Ammunition taken', 1.2) }
     P.lit = litAt(P.p);
   }
-  if (guns && live) updateCrane(d);
+  if (guns && live) { updateCrane(d); updateNades(d) }
   if (S.mode === 'play' || S.mode === 'crane' || S.mode === 'won') GUARDS.forEach(g => g.inside === AREA.inside && g.update(d, P)); else if (S.mode === 'dead') GUARDS.forEach(g => g.dead && g.inside === AREA.inside && g.update(d, P));
   else if (me) GUARDS.forEach(g => !g.inside && g.body.update({ pos: g.pos, face: g.face, vx: 0, vz: 0, stance: 0, pitch: 0 }, d));
   S.ads = damp(S.ads, input.aim && !S.reload && !S.run && S.mode === 'play' ? 1 : 0, 12, d); S.recoil = damp(S.recoil, 0, 10, d); S.shake *= Math.exp(-9 * d); S.hitT -= real; S.noteT -= real; S.hurtA *= Math.exp(-1.6 * real);
@@ -478,7 +592,7 @@ function step(real) {
     const rl = S.reload ? clamp(1 - S.reload / S.reloadLen, .001, 1) : 0;
     const shooting = input.fire || S.cool > -.6 || input.aim;
     const face = S.mode !== 'play' ? (S.mode === 'menu' ? Math.PI : me.face) : (S.run || P.slide) && opts.view !== 1 ? Math.atan2(P.v.x, P.v.z) : P.stance === 2 && !shooting && opts.view !== 1 && Math.hypot(P.v.x, P.v.z) > .2 ? Math.atan2(P.v.x, P.v.z) : P.yaw + Math.PI;
-    me.update({ pos: P.p, face, vx: S.mode === 'play' ? P.v.x : 0, vz: S.mode === 'play' ? P.v.z : 0, stance: P.stance, sprint: S.run, slide: P.slide > 0, air: P.air || !!P.vault, pitch: S.mode === 'play' ? P.pitch : 0, reload: rl, dead: P.dead ? 'death_back' : null }, d);
+    me.update({ pos: P.p, face, vx: S.mode === 'play' ? P.v.x : 0, vz: S.mode === 'play' ? P.v.z : 0, stance: P.stance, sprint: S.run, slide: P.slide > 0, air: P.air || !!P.vault, pitch: S.mode === 'play' ? P.pitch : 0, reload: rl, knife: !!S.guns && S.cur === 2, stabK: S.stabT || 0, throwK: S.throwT || 0, dead: P.dead ? 'death_back' : null }, d);
   }
   camera(d, real);
   // the camera being inside the character looks broken, so hide him when very close or scoped

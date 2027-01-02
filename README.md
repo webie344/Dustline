@@ -1,4 +1,4 @@
-# Dust Line v6: Berth 7
+# Dust Line v8: Berth 7
 
 Third-person stealth shooter on a night-time container port, for phone and desktop browsers.
 
@@ -16,10 +16,13 @@ Clear 16 guards: ten on the quay, four aboard the ship, two on the island. Flood
 - Ship: walk to the CREW ACCESS ramp on the quay and press Use. Inside are a corridor, mess, cabin, engine control room, engine room and cargo hold.
 - Island: follow the quay north past the offices, then cross the causeway.
 - View button (V on a keyboard) switches between third and first person.
+- Lock button (T): lock-on aim. It picks a guard you can see near the crosshair and follows him. Dragging to look breaks the lock. On by default on touch screens.
+- Nade button (G): throws a grenade, lobbed at the locked guard if there is one. You carry 3 and sometimes find more on the fallen. It can hurt you too.
+- Knife button (F): draws the knife and puts your gun on your back. Press Fire close to a guard. It is silent. Press Knife again for your gun.
 
 Touch: left side of the screen moves, right side looks, buttons do the rest. Auto-fire can be switched on in the menu.
 
-Keyboard and mouse: WASD move, Shift sprint, mouse aim and fire, Space vault, C crouch or slide, Z prone, R reload, E use, Q swap, V view.
+Keyboard and mouse: WASD move, Shift sprint, mouse aim and fire, Space vault, C crouch or slide, Z prone, R reload, E use, Q swap weapon, 1/2/3 pick carbine, rifle or knife, F knife, G grenade, T lock-on, V view.
 
 Pick the Phone graphics setting first, then try High or Cinematic.
 
