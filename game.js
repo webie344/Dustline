@@ -63,7 +63,7 @@ function pace(ms) {
   const avg = RES.ms / RES.n; RES.fps = Math.round(1000 / avg); RES.ms = RES.n = 0; RES.hold--;
   if (S.mode !== 'play' && S.mode !== 'crane') return;
   if (avg < 22) { RES.tries = 0; RES.capped = false }
-  else if (RES.tries >= 3 && avg > RES.before * .92) {      // fewer pixels did not help (battery saver, slow CPU): give the sharpness back
+  else if (opts.quality && RES.tries >= 3 && avg > RES.before * .92) {      // fewer pixels did not help (battery saver, slow CPU): give the sharpness back
     RES.tries = 0; RES.capped = true; RES.hold = 40; setScale(1); return }
   if (avg > 22 && RES.scale > .62 && !(RES.capped && RES.hold > 0)) { if (!RES.tries++) RES.before = avg; setScale(Math.max(.62, RES.scale * (avg > 33 ? .82 : .9))); RES.good = 0; RES.hold = 12 }
   else if (avg < 18 && RES.scale < 1) { if (++RES.good >= 3 && RES.hold <= 0) { setScale(Math.min(1, RES.scale + .08)); RES.good = 0 } }
@@ -612,12 +612,17 @@ function step(real) {
   g.bars.value = damp(g.bars.value, document.body.classList.contains('cine') ? .11 : 0, 7, real);
   g.scope.value = S.mode === 'play' && S.cur === 1 && S.ads > .6 ? 1 : 0;
 }
+// Phone graphics, outdoors: drop the most expensive effects. Indoors and High/Cinematic are unchanged.
+function lighten(fast) {
+  moon.castShadow = !fast; bloom.enabled = !fast;
+  for (const s of sources) if (s.parts[1]) s.parts[1].visible = !fast && !AREA.inside;   // see-through light cones
+}
 function loop(t) {
   requestAnimationFrame(loop);
   const ms = t - last, real = Math.min(.1, ms / 1000) || 0; last = t; frame++;
   if (!PORT.data || !SOLDIER.gltf || !me) return;
   const lite = opts.quality === 0;
-  step(real); pace(ms);
+  step(real); pace(ms); lighten(lite && !AREA.inside);
   rn.shadowMap.autoUpdate = !lite && !AREA.inside; if (lite && !AREA.inside && frame % 2 === 0) rn.shadowMap.needsUpdate = true;
   renderMirror(); composer.render(); if (!lite || frame % 2 === 0) drawHud();
 }
