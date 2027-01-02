@@ -30,7 +30,7 @@ const GRADE = { uniforms: { tDiffuse: { value: null }, t: { value: 0 }, hurt: { 
   if(abs(d.y)>.5-bars) c=vec3(0.);
   gl_FragColor=vec4(c,1.);}` };
 function setQuality() {
-  const q = opts.quality, pr = Math.min(devicePixelRatio, [1.25, 1.5, 2][q]);
+  const q = opts.quality, pr = Math.min(devicePixelRatio, [1, 1.5, 2][q]);
   rn.setPixelRatio(pr); rn.setSize(innerWidth, innerHeight);
   if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); bloom.dispose() }
   RES.base = pr; RES.scale = 1;
