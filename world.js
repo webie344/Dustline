@@ -3,9 +3,12 @@ const T = THREE, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), $ = s => d
 const R = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (a, b, k, d) => a + (b - a) * (1 - Math.exp(-k * d));
 const TOUCH = matchMedia('(pointer:coarse)').matches;
-const opts = { gun: 0, perk: 0, camo: 0, quality: TOUCH ? 0 : 1, auto: 1, fps: 0 };
+const opts = { gun: 0, perk: 0, camo: 0, quality: TOUCH ? 0 : 1, auto: 1, fps: 0, view: 0 };
 try { Object.assign(opts, JSON.parse(localStorage.dustV6)) } catch (_) {}
+opts.view = opts.view ? 1 : 0;
 
+{ const s = T.ShaderChunk.lights_fragment_begin, a = s.indexOf('getPointDirectLightIrradiance'), b = s.indexOf('RE_Direct(', a);
+  if (a > 0 && b > 0) T.ShaderChunk.lights_fragment_begin = s.slice(0, b) + 'if ( directLight.visible ) ' + s.slice(b) }
 const rn = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 rn.domElement.id = 'gl'; document.body.prepend(rn.domElement);
 rn.shadowMap.enabled = true; rn.shadowMap.type = T.PCFSoftShadowMap;
@@ -30,6 +33,9 @@ const skyMat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: 
   c+=vec3(.5,.62,.85)*(pow(d,1800.)*2.+pow(d,60.)*.08)*(1.-smoothstep(.5,.8,cl)*.7);
   gl_FragColor=vec4(c,1.);}` });
 const sky = new T.Mesh(new T.SphereGeometry(450, 32, 18), skyMat); sky.frustumCulled = false; scene.add(sky);
+const depthKey = o => o === sky ? 1e6 : o.userData.ctr ? Math.max(0, cam.position.distanceTo(o.userData.ctr) - o.userData.r) / 12 | 0 : 0;
+rn.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || depthKey(a.object) - depthKey(b.object) ||
+  (a.program && b.program ? a.program.id - b.program.id : 0) || a.material.id - b.material.id || a.id - b.id);
 const envMap = (() => {                // a painted night panorama, prefiltered for reflections
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
   const sk = g.createLinearGradient(0, 0, 0, 256);
@@ -128,11 +134,12 @@ async function loadPort(progress) {
         const tg = new T.BufferGeometry(); for (const a in geo.attributes) tg.setAttribute(a, geo.attributes[a]); tg.setIndex(new T.BufferAttribute(new Uint32Array(list), 1));
         const bb = new T.Box3(), v = V(); for (const i of list) bb.expandByPoint(v.fromArray(p, i * 3));
         tg.boundingBox = bb; tg.boundingSphere = bb.getBoundingSphere(new T.Sphere());
-        const m = new T.Mesh(tg, mesh.material); m.matrixAutoUpdate = false; m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; g.add(m);
+        const m = new T.Mesh(tg, mesh.material); m.matrixAutoUpdate = false; m.userData.ctr = tg.boundingSphere.center; m.userData.r = tg.boundingSphere.radius; m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; g.add(m);
         if (e.m === 'ground') PORT.grounds.push(m);
       }
     }
     if (!/^(barrel|lift)/.test(gname)) scene.add(g);
+    if (gname === 'inside') g.visible = false;
   }
   PORT.data = meta; PORT.boxes = meta.boxes.map(([a, b, c, d, lo, hi]) => ({ a, b, c, d, lo, hi }));
   await Promise.all(waits);

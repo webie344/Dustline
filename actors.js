@@ -111,14 +111,19 @@ class Body {
     _sphere.center.set(s.pos.x, s.pos.y + 1, s.pos.z); _sphere.radius = 2.5;
     _view.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     const dist2 = cam.position.distanceToSquared(_sphere.center), seen = _view.intersectsSphere(_sphere);
-    const near = dist2 < 900, drawn = near || seen, cast = dist2 < 676;
+    const near = dist2 < 900, drawn = near || seen && dist2 < 12100, cast = dist2 < 676;   // past 110 m a guard is a few hazy pixels
     this.meshes.forEach(m => { m.visible = drawn; m.castShadow = cast });
     // nobody can tell if someone unseen or far away is posed every third frame
     this.tick = (this.tick || 0) + 1;
     if (!s.dead && this.tick > 2 && (!seen && dist2 > 100 || dist2 > 1600) && this.tick % 3) {
       this.root.position.copy(s.pos); this.root.rotation.set(0, this.face, 0); return;
     }
+    // Put the bones we lean by hand back to their pure animation pose first. The mixer only rewrites a bone when
+    // its animation value changes, so without this the lean piles up frame after frame and folds the body over.
+    const leaned = ['spine', 'chest', 'head'];
+    if (this.rest) leaned.forEach((n, i) => this.bones[n].quaternion.copy(this.rest[i]));
     this.mixer.update(0);
+    this.rest = this.rest || leaned.map(() => new T.Quaternion()); leaned.forEach((n, i) => this.rest[i].copy(this.bones[n].quaternion));
     this.root.position.copy(s.pos); this.root.rotation.set(0, this.face, 0); this.root.updateMatrixWorld(true);
     if (!s.dead) {
       this.flinch *= Math.exp(-7 * d); this.kick *= Math.exp(-13 * d);
@@ -151,16 +156,46 @@ class Body {
   }
 }
 
-// ---------- navigation grid ----------
-const NAV = { x0: -40.5, z0: -70, w: 70, h: 94, blocked: null };
-function buildNav() {
-  NAV.blocked = new Uint8Array(NAV.w * NAV.h);
-  for (let j = 0; j < NAV.h; j++) for (let i = 0; i < NAV.w; i++) NAV.blocked[j * NAV.w + i] = standable(NAV.x0 + i + .5, NAV.z0 + j + .5, .4) ? 0 : 1;
+// ---------- first-person arms and gun, cut from the posed soldier so they match what others see ----------
+function buildViewModel(body, gun) {
+  const holder = new T.Group(), weapon = body.bones.weapon, mag = body.mag, v = V();
+  body.root.updateMatrixWorld(true);
+  const toWeapon = new T.Matrix4().copy(weapon.matrixWorld).invert();
+  const take = (mesh, keep) => {
+    const g = mesh.geometry, idx = g.index.array, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, map = new Map(), out = [];
+    const bones = mesh.skeleton.bones;
+    const armish = i => { let w = 0, b = 0; for (let k = 0; k < 4; k++) if (sw.array[i * 4 + k] > w) { w = sw.array[i * 4 + k]; b = si.array[i * 4 + k] } return /^(hand|farm)/.test(bones[b].name) };
+    for (let t = 0; t < idx.length; t += 3) { const tri = [idx[t], idx[t + 1], idx[t + 2]]; if (keep || tri.every(armish)) for (const i of tri) { if (!map.has(i)) map.set(i, map.size); out.push(map.get(i)) } }
+    if (!out.length) return;
+    const pos = new Float32Array(map.size * 3), geo = new T.BufferGeometry();
+    for (const [i, j] of map) { mesh.boneTransform(i, v); v.applyMatrix4(mesh.matrixWorld).applyMatrix4(toWeapon); v.toArray(pos, j * 3) }
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    for (const name of ['uv', 'color']) { const a = g.attributes[name]; if (!a) continue; const arr = new a.array.constructor(map.size * a.itemSize); for (const [i, j] of map) for (let k = 0; k < a.itemSize; k++) arr[j * a.itemSize + k] = a.array[i * a.itemSize + k]; geo.setAttribute(name, new T.BufferAttribute(arr, a.itemSize, a.normalized)) }
+    geo.setIndex(out); geo.computeVertexNormals();
+    const mat = mesh.material.clone(); mat.skinning = false;
+    const m = new T.Mesh(geo, mat); m.frustumCulled = false; holder.add(m);
+  };
+  body.root.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    let p = o, part = 'Soldier'; while (p && p !== body.root) { if (['Rifle', 'Sniper', 'Mag'].includes(p.name)) part = p.name; p = p.parent }
+    if (part === 'Soldier') take(o, false); else if (part === gun || part === 'Mag') take(o, true);
+  });
+  holder.rotation.x = -Math.PI / 2;        // barrel runs along +Y on the weapon bone
+  const root = new T.Group(); root.add(holder); return root;
 }
-function standable(x, z, r) { for (const b of PORT.boxes) if (!b.off && b.lo < 1.4 && b.hi > .35 && x > b.a - r && x < b.b + r && z > b.c - r && z < b.d + r) return false; return x > -41 && x < 29.3 && z > -70.5 && z < 24.4 }
-const cellOf = (x, z) => [clamp(Math.floor(x - NAV.x0), 0, NAV.w - 1), clamp(Math.floor(z - NAV.z0), 0, NAV.h - 1)];
+
+// ---------- navigation grid ----------
+const NAVS = [{ x0: -40.5, z0: -150, w: 128, h: 175 }, { x0: 288, z0: -48, w: 48, h: 63 }];      // outdoors, inside the ship
+const navAt = x => NAVS[x > 200 ? 1 : 0];
+function inArea(x, z) { for (const [a, b, c, d] of x > 200 ? PORT.data.walkIn : PORT.data.walkOut) if (x > a && x < b && z > c && z < d) return true; return false }
+function buildNav() {
+  for (const N of NAVS) { N.blocked = new Uint8Array(N.w * N.h);
+    for (let j = 0; j < N.h; j++) for (let i = 0; i < N.w; i++) N.blocked[j * N.w + i] = standable(N.x0 + i + .5, N.z0 + j + .5, .4) ? 0 : 1 }
+}
+function standable(x, z, r) { for (const b of PORT.boxes) if (!b.off && b.lo < 1.4 && b.hi > .35 && x > b.a - r && x < b.b + r && z > b.c - r && z < b.d + r) return false; return inArea(x, z) }
+const cellOf = (N, x, z) => [clamp(Math.floor(x - N.x0), 0, N.w - 1), clamp(Math.floor(z - N.z0), 0, N.h - 1)];
 function path(from, to) {                             // A* on the 1 m grid
-  const W = NAV.w, [sx, sz] = cellOf(from.x, from.z), [tx, tz] = cellOf(to.x, to.z), start = sz * W + sx, goal = tz * W + tx;
+  const NAV = navAt(from.x), W = NAV.w, [sx, sz] = cellOf(NAV, from.x, from.z), [tx, tz] = cellOf(NAV, to.x, to.z), start = sz * W + sx, goal = tz * W + tx;
   const open = [[0, start]], came = new Map(), cost = new Map([[start, 0]]);
   let found = false, guard = 0;
   while (open.length && guard++ < 2500) {

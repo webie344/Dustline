@@ -1,5 +1,5 @@
 // Network first, so updates always arrive; the cached copy is only used when offline.
-const C = 'dust-line-v6';
+const C = 'dust-line-v7';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('dust-line') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

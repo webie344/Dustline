@@ -93,6 +93,10 @@ async function boot() {
   buildNav();
   me = new Body(opts.camo); me.face = Math.PI;
   [[-2, -8], [5, -21], [-10, -27], [-4, -43], [12, -33], [19, -24], [6, -60], [-31, -24], [-30, -46], [22, -52]].forEach(([x, z], i) => { const c = freeNear(x, z); GUARDS.push(new Guard(c.x, c.z, i)) });
+  [[295, -30], [309.5, -41], [293, 7.5], [327, -33], [63, -122], [73, -129]].forEach(([x, z], i) => { const c = freeNear(x, z), gd = new Guard(c.x, c.z, 10 + i); gd.inside = x > 200; if (gd.inside) gd.body.root.visible = false; GUARDS.push(gd) });
+  GUARDS.forEach(g => g.inside = !!g.inside);
+  for (const [x, y, z, hex, i, dist] of D.inlights) { const l = addSource(V(x, y, z), hex, i, dist, 0); l.parts[0].scale.setScalar(1.3); l.parts[0].material.opacity = .3; l.parts[0].visible = false; AREA.lamps.push(l.parts[0]) }
+  for (const [x, y, z] of D.isle) addSource(V(x, y, z), '#ffc27a', 2.0, 22, 0);
   status('Warming up…'); rn.setRenderTarget(composer.readBuffer); rn.compile(scene, cam); rn.setRenderTarget(null);   // build shaders now, not mid-fight
   status('Ready'); $('#deploy').disabled = false;
 }
@@ -108,7 +112,33 @@ $('#deploy').onclick = () => {
 };
 $('#menu').onclick = () => location.reload();
 $('#end button').onclick = () => location.reload();
-function play() { S.mode = 'play'; document.body.classList.remove('cine'); note('Clear the berth: 10 guards. Darkness hides you.', 4.5) }
+function play() { S.mode = 'play'; document.body.classList.remove('cine'); note('Clear 16 guards: the berth, the ship and the island.', 4.5) }
+
+// ---------- going aboard the ship ----------
+const AREA = { inside: false, hidden: [], lamps: [], busy: false };
+const near2 = (p, q, r) => Math.hypot(p.x - q[0], p.z - q[1]) < r;
+function doorHere() { const S_ = PORT.data.ship; return AREA.inside ? near2(P.p, S_.exit, 2.2) : near2(P.p, S_.door, 2.4) }
+function setArea(inside) {
+  AREA.inside = inside;
+  AREA.hidden.forEach(o => o.visible = true); AREA.hidden = [];
+  if (inside) {
+    const keep = new Set([PORT.groups.inside, ...Object.values(VIEW), me.root, flashLight, moon, moon.target, hemi, ...pool, ...AREA.lamps, ...GUARDS.filter(g => g.inside).map(g => g.body.root)]);
+    for (const o of scene.children) if (o.visible && !keep.has(o)) { o.visible = false; AREA.hidden.push(o) }
+  }
+  PORT.groups.inside.visible = inside; AREA.lamps.forEach(o => o.visible = inside);
+  moon.intensity = inside ? 0 : 1.15; hemi.intensity = inside ? 1.5 : .75;
+  hemi.color.copy(lin(inside ? '#c9d6e4' : '#6f8fc4')); hemi.groundColor.copy(lin(inside ? '#4a4a46' : '#2a2019'));
+  GUARDS.forEach(g => { g.body.root.visible = g.inside === inside; if (g.inside !== inside) { g.state = 'patrol'; g.route = []; g.see = false; g.seen = 0 } });
+}
+function goThroughDoor() {
+  if (AREA.busy) return; AREA.busy = true; const f = $('#fade'); f.style.opacity = 1; sfx.click(300); noise(500, 80, .6, .5);
+  setTimeout(() => {
+    const ship = PORT.data.ship, into = !AREA.inside, [x, z] = into ? ship.entry : ship.out;
+    P.p.set(x, 0, z); P.v.set(0, 0, 0); P.yaw = into ? 0 : Math.PI / 2; P.pitch = -.05; P.air = false; P.vault = null; me.face = P.yaw + Math.PI;
+    setArea(into); f.style.opacity = 0; AREA.busy = false;
+    note(into ? 'Aboard the ATLAS MERIDIAN. Engine room is straight ahead.' : 'Back on the quay', 3);
+  }, 280);
+}
 
 // ---------- actions ----------
 function act(k) {
@@ -116,6 +146,8 @@ function act(k) {
   if (S.mode !== 'play' && S.mode !== 'crane') return;
   if (S.mode === 'crane') { if (k === 'use') { S.mode = 'play'; note('Left the crane') } else if (k === 'fire' || k === 'jump') craneGrab(); return }
   const w = S.guns[S.cur];
+  if (k === 'view') { opts.view = opts.view ? 0 : 1; choose(); note(opts.view ? 'First person' : 'Third person', 1.4); return }
+  if (k === 'use' && doorHere()) { goThroughDoor(); return }
   if (k === 'use') { const c = PORT.data.console; if (Math.hypot(P.p.x - c[0], P.p.z - c[2]) < 3.2) { S.mode = 'crane'; P.v.set(0, 0, 0); input.fire = false; note('CRANE: move to steer. Fire grabs or drops. Use to leave.', 6) } else note('The crane console is west of the yard (green light on your map)') }
   if (k === 'reload' && !S.reload && w.ammo < w.mag && w.reserve > 0) { S.reload = w.rl * (opts.perk === 2 ? .65 : 1); S.reloadLen = S.reload; sfx.click(900) }
   if (k === 'swap') { S.cur ^= 1; S.reload = 0; S.cool = .45; sfx.click(1200); me.rifle.visible = S.guns[S.cur].n !== 'Longshot'; me.sniper.visible = !me.rifle.visible }
@@ -130,7 +162,7 @@ function act(k) {
   }
 }
 addEventListener('keydown', e => { if (e.repeat) return; keys[e.code] = true;
-  const k = { KeyR: 'reload', KeyC: 'crouch', KeyZ: 'prone', Space: 'jump', KeyE: 'use', KeyQ: 'swap' }[e.code];
+  const k = { KeyR: 'reload', KeyC: 'crouch', KeyZ: 'prone', Space: 'jump', KeyE: 'use', KeyQ: 'swap', KeyV: 'view' }[e.code];
   if (k) act(k); else if (S.mode === 'intro' && e.code === 'Enter') play();
   if (e.code === 'Digit1' && S.cur || e.code === 'Digit2' && !S.cur) act('swap'); if (e.code === 'KeyM' && S.mode !== 'menu') location.reload() });
 addEventListener('keyup', e => keys[e.code] = false);
@@ -171,7 +203,8 @@ function killGuard(g, how, dir) {
   if (how === 'head') S.head++; if (how === 'crush' || how === 'blast') S.env++;
   note({ head: 'HEADSHOT', crush: 'CRUSHED  +300', blast: 'BLOWN UP  +250' }[how] || 'HOSTILE DOWN', 1.8);
   drops.push({ p: g.pos.clone(), m: null });
-  const last = S.kills === GUARDS.length;
+  const last = S.kills === GUARDS.length, left = GUARDS.filter(o => !o.dead);
+  if (!last && !AREA.inside && left.every(o => o.inside)) setTimeout(() => note('The rest are aboard the ship. CREW ACCESS is on the quay.', 5), 1900);
   if (last || how === 'crush' || how === 'blast') { S.slow = last ? 2.4 : 1.1; S.slowTarget = g; document.body.classList.add('cine') }
   if (last) { S.mode = 'won'; S.endT = 3 }
 }
@@ -288,12 +321,32 @@ function move(d) {
   const tall = [1.75, 1.2, .5][P.stance];
   for (const a of ['x', 'z']) {
     P.p[a] += P.v[a] * d;
+    if (!inArea(P.p.x, P.p.z)) { P.p[a] -= P.v[a] * d; P.v[a] = 0; continue }
     for (const b of PORT.boxes) if (!b.off && P.p.x > b.a - .34 && P.p.x < b.b + .34 && P.p.z > b.c - .34 && P.p.z < b.d + .34 && b.hi > P.p.y + .35 && b.lo < P.p.y + tall) { P.p[a] -= P.v[a] * d; P.v[a] = 0; break }
   }
-  P.p.x = clamp(P.p.x, -40.9, 29.4); P.p.z = clamp(P.p.z, -70.4, 24.4);
   let floor = 0; for (const b of PORT.boxes) if (!b.off && P.p.x > b.a && P.p.x < b.b && P.p.z > b.c && P.p.z < b.d && b.hi <= P.p.y + .4) floor = Math.max(floor, b.hi);
   P.p.y += P.v.y * d;
   if (P.p.y <= floor) { if (P.air && P.v.y < -3) { S.shake = Math.max(S.shake, .6); sfx.step(true) } P.p.y = floor; P.v.y = 0; P.air = false } else if (P.p.y > floor + .12) P.air = true;
+}
+
+// ---------- first-person view model ----------
+const VIEW = {};
+function viewModel(real) {
+  const on = opts.view === 1 && S.mode === 'play' && !P.dead && !(S.ads > .6 && S.cur === 1), name = S.guns && S.guns[S.cur].n === 'Longshot' ? 'Sniper' : 'Rifle';
+  for (const k in VIEW) VIEW[k].visible = false;
+  if (!on) return;
+  if (!VIEW[name]) {                                      // bake once, with the arms in the standing aim pose
+    if (S.reload || S.run || P.stance || P.air || Math.hypot(P.v.x, P.v.z) > .2) return;
+    VIEW[name] = buildViewModel(me, name); VIEW[name].traverse(o => o.matrixAutoUpdate = true); scene.add(VIEW[name]);
+  }
+  const m = VIEW[name], a = S.ads, moving = Math.min(1, Math.hypot(P.v.x, P.v.z) / 4), dip = S.reload ? Math.sin((1 - S.reload / S.reloadLen) * Math.PI) : 0;
+  m.visible = true;
+  const off = V(.15 * (1 - a) + Math.cos(me.phase * 6.283) * .012 * moving,
+    -.225 + .075 * a - Math.abs(Math.sin(me.phase * 6.283)) * .014 * moving - dip * .16 - (S.run ? .06 : 0),
+    -.43 + S.recoil * .05 + .08 * a);
+  m.position.copy(cam.position).add(off.applyQuaternion(cam.quaternion));
+  m.quaternion.copy(cam.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(S.recoil * .04 - dip * .7 - (S.run ? .35 : 0), S.run ? .5 : 0, dip * .35)));
+  me.root.visible = false;
 }
 
 // ---------- camera ----------
@@ -331,8 +384,9 @@ function camera(d, real) {
   camLook.y = damp(camLook.y || eyeH, eyeH, 10, d);
   const rot = new T.Euler(P.pitch, P.yaw, 0, 'YXZ');
   const eye = V(P.p.x, P.p.y + camLook.y, P.p.z);
-  const scoped = S.ads > .6 && w.n === 'Longshot';
-  if (scoped) { cam.position.copy(eye).add(V(0, .06, -.35).applyEuler(rot)) }
+  const scoped = S.ads > .6 && w.n === 'Longshot', first = opts.view === 1 && S.mode === 'play' && !P.dead;
+  if (first && !scoped) { cam.position.copy(eye).add(V(.07 * (1 - S.ads), .06, -.16).applyEuler(new T.Euler(P.pitch * .4, P.yaw, 0, 'YXZ'))) }
+  else if (scoped) { cam.position.copy(eye).add(V(0, .06, -.35).applyEuler(rot)) }
   else {
     const off = V(.62 - .14 * S.ads, .22, S.run ? 3.3 : 2.7 - 1.35 * S.ads).applyEuler(rot), len = off.length(); off.normalize();
     const h = rayBoxes(eye, off, len + .2);
@@ -380,9 +434,10 @@ function drawHud() {
   q.fillStyle = '#5c6b80aa'; for (const b of PORT.boxes) if (!b.off && b.hi > .8 && b.lo < 3 && b.b - b.a > .9) q.fillRect(b.a, b.c, b.b - b.a, b.d - b.c);
   q.fillStyle = '#d9a313'; for (const l of lifts) q.fillRect(l.box.a, l.box.c, 2.4, 6);
   const dot = (x, z, c, r) => { q.fillStyle = c; q.beginPath(); q.arc(x, z, r, 0, 7); q.fill() };
-  dot(PORT.data.console[0], PORT.data.console[2], '#46ffa8', 1.8); for (const d of drops) dot(d.p.x, d.p.z, '#fff', 1);
-  for (const g of GUARDS) if (!g.dead && (g.state !== 'patrol' || g.pos.distanceTo(P.p) < 16)) dot(g.pos.x, g.pos.z, g.state === 'fight' ? '#ff4a3a' : '#ffa03a', 1.9);
+  dot(PORT.data.console[0], PORT.data.console[2], '#46ffa8', 1.8); const dr = AREA.inside ? PORT.data.ship.exit : PORT.data.ship.door; dot(dr[0], dr[1], '#4ad2ff', 2.6); for (const d of drops) dot(d.p.x, d.p.z, '#fff', 1);
+  for (const g of GUARDS) if (!g.dead && g.inside === AREA.inside && (g.state !== 'patrol' || g.pos.distanceTo(P.p) < 16)) dot(g.pos.x, g.pos.z, g.state === 'fight' ? '#ff4a3a' : '#ffa03a', 1.9);
   q.restore(); q.fillStyle = '#4ad2ff'; q.beginPath(); q.moveTo(mx, my - 6); q.lineTo(mx + 4, my + 4); q.lineTo(mx - 4, my + 4); q.fill();
+  if (S.mode === 'play' && doorHere()) text((TOUCH ? 'USE: ' : 'E: ') + (AREA.inside ? 'leave the ship' : 'go aboard the ship'), cx, cy + 70, 14, '#4ad2ff');
   const c = PORT.data.console; if (S.mode === 'play' && Math.hypot(P.p.x - c[0], P.p.z - c[2]) < 3.2) text(TOUCH ? 'USE: drive the yard crane' : 'E: drive the yard crane', cx, cy + 70, 14, '#46ffa8');
   if (stick) { q.strokeStyle = '#fff5'; q.lineWidth = 2; q.beginPath(); q.arc(stick.x, stick.y, 52, 0, 7); q.stroke(); const dx = stick.cx - stick.x, dy = stick.cy - stick.y, l = Math.min(1, 52 / (Math.hypot(dx, dy) || 1)); q.fillStyle = '#fff6'; q.beginPath(); q.arc(stick.x + dx * l, stick.y + dy * l, 20, 0, 7); q.fill() }
 }
@@ -415,24 +470,25 @@ function step(real) {
     P.lit = litAt(P.p);
   }
   if (guns && live) updateCrane(d);
-  if (S.mode === 'play' || S.mode === 'crane' || S.mode === 'won') GUARDS.forEach(g => g.update(d, P)); else if (S.mode === 'dead') GUARDS.forEach(g => g.dead && g.update(d, P));
-  else if (me) GUARDS.forEach(g => g.body.update({ pos: g.pos, face: g.face, vx: 0, vz: 0, stance: 0, pitch: 0 }, d));
+  if (S.mode === 'play' || S.mode === 'crane' || S.mode === 'won') GUARDS.forEach(g => g.inside === AREA.inside && g.update(d, P)); else if (S.mode === 'dead') GUARDS.forEach(g => g.dead && g.inside === AREA.inside && g.update(d, P));
+  else if (me) GUARDS.forEach(g => !g.inside && g.body.update({ pos: g.pos, face: g.face, vx: 0, vz: 0, stance: 0, pitch: 0 }, d));
   S.ads = damp(S.ads, input.aim && !S.reload && !S.run && S.mode === 'play' ? 1 : 0, 12, d); S.recoil = damp(S.recoil, 0, 10, d); S.shake *= Math.exp(-9 * d); S.hitT -= real; S.noteT -= real; S.hurtA *= Math.exp(-1.6 * real);
   flashLight.intensity *= Math.exp(-28 * d);
   if (me) {
     const rl = S.reload ? clamp(1 - S.reload / S.reloadLen, .001, 1) : 0;
     const shooting = input.fire || S.cool > -.6 || input.aim;
-    const face = S.mode !== 'play' ? (S.mode === 'menu' ? Math.PI : me.face) : (S.run || P.slide) ? Math.atan2(P.v.x, P.v.z) : P.stance === 2 && !shooting && Math.hypot(P.v.x, P.v.z) > .2 ? Math.atan2(P.v.x, P.v.z) : P.yaw + Math.PI;
+    const face = S.mode !== 'play' ? (S.mode === 'menu' ? Math.PI : me.face) : (S.run || P.slide) && opts.view !== 1 ? Math.atan2(P.v.x, P.v.z) : P.stance === 2 && !shooting && opts.view !== 1 && Math.hypot(P.v.x, P.v.z) > .2 ? Math.atan2(P.v.x, P.v.z) : P.yaw + Math.PI;
     me.update({ pos: P.p, face, vx: S.mode === 'play' ? P.v.x : 0, vz: S.mode === 'play' ? P.v.z : 0, stance: P.stance, sprint: S.run, slide: P.slide > 0, air: P.air || !!P.vault, pitch: S.mode === 'play' ? P.pitch : 0, reload: rl, dead: P.dead ? 'death_back' : null }, d);
   }
   camera(d, real);
   // the camera being inside the character looks broken, so hide him when very close or scoped
-  if (me) me.root.visible = !(S.mode === 'play' && (S.ads > .6 && S.cur === 1 || cam.position.distanceTo(me.point('neck')) < .6)) && S.mode !== 'crane' || S.mode === 'crane';
+  if (me) me.root.visible = !(S.mode === 'play' && (S.ads > .6 && S.cur === 1 || opts.view !== 1 && cam.position.distanceTo(me.point('neck')) < .6)) && S.mode !== 'crane' || S.mode === 'crane';
   cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  viewModel(real);
   sky.position.copy(cam.position); skyMat.uniforms.t.value = S.t;
   rain.position.set(Math.round(cam.position.x), -(S.t * 13 % 7), Math.round(cam.position.z));
   water.offset.x = S.t * .006; water.offset.y = S.t * .011; streaks.forEach((s, i) => { s.scale.x = 1 + Math.sin(S.t * 2.1 + i) * .18; s.material.opacity = .45 + Math.sin(S.t * 3.3 + i * 2) * .1 });
-  if (frame % 9 === 0) emit(V(44 + R(-.5, .5), 31.5, 39.5), { smoke: true, color: 0x3c4352, size: 2.5, grow: 1.4, life: 7, op: .55, v: V(-.9, 1.5, -.5) });
+  if (frame % 9 === 0 && !AREA.inside) emit(V(44 + R(-.5, .5), 31.5, 39.5), { smoke: true, color: 0x3c4352, size: 2.5, grow: 1.4, life: 7, op: .55, v: V(-.9, 1.5, -.5) });
   updateParts(d); updateTracers(d);
   const focus = S.mode === 'intro' || S.mode === 'crane' ? V(cam.position.x * .4, 0, cam.position.z - 12) : P.p;
   updateLights(focus);
@@ -448,7 +504,7 @@ function loop(t) {
   if (!PORT.data || !SOLDIER.gltf || !me) return;
   const lite = opts.quality === 0;
   step(real); pace(ms);
-  rn.shadowMap.autoUpdate = !lite; if (lite && frame % 2 === 0) rn.shadowMap.needsUpdate = true;
+  rn.shadowMap.autoUpdate = !lite && !AREA.inside; if (lite && !AREA.inside && frame % 2 === 0) rn.shadowMap.needsUpdate = true;
   renderMirror(); composer.render(); if (!lite || frame % 2 === 0) drawHud();
 }
 ready.then(() => requestAnimationFrame(loop));

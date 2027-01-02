@@ -11,11 +11,15 @@ Then open http://localhost:8000. To play on a phone on the same Wi-Fi, use the c
 Any static host works (GitHub Pages, Netlify). Landscape orientation is intended.
 
 ## Play
-Clear 10 guards. Floodlights make you visible; shoot them out. The yard crane and red drums are weapons.
+Clear 16 guards: ten on the quay, four aboard the ship, two on the island. Floodlights make you visible; shoot them out. The yard crane and red drums are weapons.
+
+- Ship: walk to the CREW ACCESS ramp on the quay and press Use. Inside are a corridor, mess, cabin, engine control room, engine room and cargo hold.
+- Island: follow the quay north past the offices, then cross the causeway.
+- View button (V on a keyboard) switches between third and first person.
 
 Touch: left side of the screen moves, right side looks, buttons do the rest. Auto-fire can be switched on in the menu.
 
-Keyboard and mouse: WASD move, Shift sprint, mouse aim and fire, Space vault, C crouch or slide, Z prone, R reload, E use, Q swap.
+Keyboard and mouse: WASD move, Shift sprint, mouse aim and fire, Space vault, C crouch or slide, Z prone, R reload, E use, Q swap, V view.
 
 Pick the Phone graphics setting first, then try High or Cinematic.
 
